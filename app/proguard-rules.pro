@@ -19,3 +19,11 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Preserve line numbers and generics for crash reports & Firestore serialization
+-keepattributes SourceFile,LineNumberTable
+-keepattributes Signature,InnerClasses,EnclosingMethod
+
+# Keep Firestore data models and enums used with toObject()
+-keep class com.example.firebase.** { *; }
+-keep class com.example.data.** { *; }
