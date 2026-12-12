@@ -89,6 +89,10 @@ class CareCircleFirestoreRepository(
         val safeRole = role.takeIf { it in listOf("patient", "caregiver", "unset") } ?: "patient"
         val path = "users/$uid"
         return try {
+            val userRef = usersCol().document(uid)
+            if (!userRef.get().await().exists()) {
+                ensureUserProfile().getOrThrow()
+            }
             val updates = mutableMapOf<String, Any>(
                 "role" to safeRole,
                 "updatedAt" to FieldValue.serverTimestamp()
@@ -96,7 +100,7 @@ class CareCircleFirestoreRepository(
             if (activeCircleId.isNotBlank()) {
                 updates["activeCircleId"] = activeCircleId.take(128)
             }
-            usersCol().document(uid).update(updates).await()
+            userRef.update(updates).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -115,6 +119,13 @@ class CareCircleFirestoreRepository(
         val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
         val path = "users/$uid"
         return try {
+            val userRef = usersCol().document(uid)
+            if (!userRef.get().await().exists()) {
+                ensureUserProfile(
+                    preferredDisplayName = displayName.orEmpty(),
+                    preferredPhone = phoneNumber.orEmpty()
+                ).getOrThrow()
+            }
             val updates = mutableMapOf<String, Any>(
                 "updatedAt" to FieldValue.serverTimestamp()
             )
@@ -122,7 +133,7 @@ class CareCircleFirestoreRepository(
             phoneNumber?.let { updates["phoneNumber"] = it.trim().take(32) }
             activeCircleId?.let { updates["activeCircleId"] = it.trim().take(128) }
             backgroundAlertsEnabled?.let { updates["backgroundAlertsEnabled"] = it }
-            usersCol().document(uid).update(updates).await()
+            userRef.update(updates).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -218,6 +229,14 @@ class CareCircleFirestoreRepository(
         val path = "care_circles/$uid"
         return try {
             val safeName = patientName.trim().ifBlank { currentDisplayName() }.take(100)
+            val circleRef = circlesCol().document(uid)
+            if (!circleRef.get().await().exists()) {
+                val created = ensurePatientCircle(
+                    patientName = safeName,
+                    patientPhone = ""
+                ).getOrThrow()
+                return Result.success(created.inviteCode)
+            }
             if (CareCircleConstants.isValidInviteCode(currentCode)) {
                 runCatching {
                     invitesCol().document(currentCode).update(
@@ -226,7 +245,7 @@ class CareCircleFirestoreRepository(
                 }
             }
             val newCode = allocateUniqueInviteCode(uid, safeName)
-            circlesCol().document(uid).update(
+            circleRef.update(
                 mapOf(
                     "inviteCode" to newCode,
                     "updatedAt" to FieldValue.serverTimestamp()
@@ -250,7 +269,15 @@ class CareCircleFirestoreRepository(
         val path = "care_circles/$uid"
         return try {
             val safeName = patientName.trim().ifBlank { currentDisplayName() }.take(100)
-            circlesCol().document(uid).update(
+            val circleRef = circlesCol().document(uid)
+            if (!circleRef.get().await().exists()) {
+                ensurePatientCircle(
+                    patientName = safeName,
+                    patientPhone = patientPhone
+                ).getOrThrow()
+                return Result.success(Unit)
+            }
+            circleRef.update(
                 mapOf(
                     "patientName" to safeName,
                     "patientPhone" to patientPhone.trim().take(32),

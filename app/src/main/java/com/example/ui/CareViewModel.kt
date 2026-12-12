@@ -136,6 +136,8 @@ class CareViewModel(
                     refreshPrefs()
                 }
                 repository.syncManager.pushAllLocalRemindersAndLiveSnapshot()
+            }.onFailure { error ->
+                _feedback.tryEmit(UiFeedbackEvent.Message(FirestoreErrorHandler.friendlyMessage(error)))
             }
 
             // 1. Observe Care Circle doc for new/removed caregivers & remote meal/pause changes

@@ -68,8 +68,15 @@ service cloud.firestore {
         && request.auth.uid in parentCircle(circleId).memberUids;
     }
 
+    function isExistingMember() {
+      return isSignedIn()
+        && resource != null
+        && request.auth.uid in existing().memberUids;
+    }
+
     function isOwnerMemberBackfill(circleId) {
       return isOwner(circleId)
+        && resource != null
         && affectedKeys().hasOnly(['memberUids'])
         && isValidMemberUids(circleId, incoming().memberUids);
     }
@@ -101,6 +108,7 @@ service cloud.firestore {
         && isValidId(userId)
         && isValidUserPayload(userId);
       allow update: if isOwner(userId)
+        && resource != null
         && isValidUserPayload(userId)
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt;
@@ -137,9 +145,12 @@ service cloud.firestore {
         && isValidInviteCode(inviteCode)
         && isValidInviteCreate(inviteCode);
       allow update: if isSignedIn()
+        && resource != null
         && existing().patientUid == request.auth.uid
         && isValidInviteUpdate(inviteCode);
-      allow delete: if isSignedIn() && existing().patientUid == request.auth.uid;
+      allow delete: if isSignedIn()
+        && resource != null
+        && existing().patientUid == request.auth.uid;
     }
 
     // ─── /care_circles/{circleId} ────────────────────────────────────
@@ -238,14 +249,14 @@ service cloud.firestore {
     }
 
     match /care_circles/{circleId} {
-      allow get: if isSignedIn() && request.auth.uid in existing().memberUids;
-      allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+      allow get: if isOwner(circleId) || isExistingMember();
+      allow list: if isExistingMember();
       allow create: if isOwner(circleId)
         && isValidId(circleId)
         && isValidCirclePayload(circleId)
         && incoming().memberUids.size() == 1
         && incoming().caregiverUids.size() == 0;
-      allow update: if isSignedIn() && (
+      allow update: if isSignedIn() && resource != null && (
         isPatientCircleUpdate(circleId)
         || isCaregiverCircleSettingsUpdate(circleId)
         || isCaregiverJoinCircle(circleId)
@@ -352,13 +363,13 @@ service cloud.firestore {
       }
 
       match /reminders/{syncId} {
-        allow get: if isSignedIn() && request.auth.uid in existing().memberUids;
-        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow get: if isOwner(circleId) || isExistingMember();
+        allow list: if isExistingMember();
         allow create: if isValidId(syncId)
           && isCircleMemberViaParent(circleId)
           && request.auth.uid in incoming().memberUids
           && isValidReminderFields(circleId, syncId);
-        allow update: if isCircleMemberViaParent(circleId) && (
+        allow update: if resource != null && isCircleMemberViaParent(circleId) && (
           isOwnerMemberBackfill(circleId)
           || (isOwner(circleId)
               && isValidReminderFields(circleId, syncId)
@@ -390,8 +401,8 @@ service cloud.firestore {
       }
 
       match /logs/{logId} {
-        allow get: if isSignedIn() && request.auth.uid in existing().memberUids;
-        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow get: if isOwner(circleId) || isExistingMember();
+        allow list: if isExistingMember();
         allow create: if isOwner(circleId) && isValidId(logId) && isValidLogCreate(circleId);
         allow update: if isOwnerMemberBackfill(circleId);
         allow delete: if isOwner(circleId);
@@ -433,10 +444,10 @@ service cloud.firestore {
       }
 
       match /alerts/{alertId} {
-        allow get: if isSignedIn() && request.auth.uid in existing().memberUids;
-        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow get: if isOwner(circleId) || isExistingMember();
+        allow list: if isExistingMember();
         allow create: if isOwner(circleId) && isValidId(alertId) && isValidAlertCreate(circleId);
-        allow update: if isAlertAcknowledge() || isOwnerMemberBackfill(circleId);
+        allow update: if resource != null && (isAlertAcknowledge() || isOwnerMemberBackfill(circleId));
         allow delete: if isOwner(circleId);
       }
 
@@ -459,17 +470,19 @@ service cloud.firestore {
       }
 
       match /notes/{noteId} {
-        allow get: if isSignedIn() && request.auth.uid in existing().memberUids;
-        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow get: if isOwner(circleId) || isExistingMember();
+        allow list: if isExistingMember();
         allow create: if isValidId(noteId)
           && isCircleMemberViaParent(circleId)
           && isValidNoteCreate(circleId);
-        allow update: if (isOwner(circleId)
+        allow update: if resource != null && (
+          (isOwner(circleId)
             && affectedKeys().hasOnly(['dismissed'])
             && incoming().dismissed is bool)
-          || isOwnerMemberBackfill(circleId);
+          || isOwnerMemberBackfill(circleId)
+        );
         allow delete: if isSignedIn()
-          && (isOwner(circleId) || existing().senderUid == request.auth.uid);
+          && (isOwner(circleId) || (resource != null && existing().senderUid == request.auth.uid));
       }
     }
   }

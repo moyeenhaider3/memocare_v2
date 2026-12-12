@@ -544,3 +544,86 @@ test("Logs, Alerts (SKIPPED/MISSED only), and Family Notes enforce strict roles 
     })
   );
 });
+
+test("cold-start get() on non-existent circle & reminder docs succeeds for owner only and invite regeneration works", async () => {
+  const patientDb = testEnv.authenticatedContext(PATIENT_UID).firestore();
+  const caregiverDb = testEnv.authenticatedContext(CAREGIVER_UID).firestore();
+  const strangerDb = testEnv.authenticatedContext(STRANGER_UID).firestore();
+
+  // 1. Cold-start get() on non-existent Care Circle doc
+  await assertSucceeds(patientDb.collection("care_circles").doc(PATIENT_UID).get());
+  await assertFails(caregiverDb.collection("care_circles").doc(PATIENT_UID).get());
+  await assertFails(strangerDb.collection("care_circles").doc(PATIENT_UID).get());
+
+  // 2. Cold-start get() on non-existent reminder doc
+  await assertSucceeds(
+    patientDb
+      .collection("care_circles")
+      .doc(PATIENT_UID)
+      .collection("reminders")
+      .doc("rem_cold_start")
+      .get()
+  );
+  await assertFails(
+    caregiverDb
+      .collection("care_circles")
+      .doc(PATIENT_UID)
+      .collection("reminders")
+      .doc("rem_cold_start")
+      .get()
+  );
+  await assertFails(
+    strangerDb
+      .collection("care_circles")
+      .doc(PATIENT_UID)
+      .collection("reminders")
+      .doc("rem_cold_start")
+      .get()
+  );
+
+  // 3. Create circle + invite, then regenerate invite code end-to-end
+  const ts = pastDate(5000);
+  await assertSucceeds(
+    patientDb.collection("circle_invites").doc(INVITE_CODE).set({
+      code: INVITE_CODE,
+      circleId: PATIENT_UID,
+      patientUid: PATIENT_UID,
+      patientName: "Alice",
+      active: true,
+      createdAt: ts,
+    })
+  );
+  await assertSucceeds(
+    patientDb.collection("care_circles").doc(PATIENT_UID).set(
+      baseCirclePayload({
+        createdAt: ts,
+        updatedAt: ts,
+        lastActiveAt: ts,
+      })
+    )
+  );
+
+  const NEW_CODE = "ZX9Q2M";
+  await assertSucceeds(
+    patientDb.collection("circle_invites").doc(INVITE_CODE).update({
+      active: false,
+      patientName: "Alice",
+    })
+  );
+  await assertSucceeds(
+    patientDb.collection("circle_invites").doc(NEW_CODE).set({
+      code: NEW_CODE,
+      circleId: PATIENT_UID,
+      patientUid: PATIENT_UID,
+      patientName: "Alice",
+      active: true,
+      createdAt: pastDate(1000),
+    })
+  );
+  await assertSucceeds(
+    patientDb.collection("care_circles").doc(PATIENT_UID).update({
+      inviteCode: NEW_CODE,
+      updatedAt: pastDate(500),
+    })
+  );
+});
