@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import androidx.core.content.FileProvider
@@ -12,334 +13,329 @@ import com.example.data.ConfirmationLog
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
-import java.util.*
+import java.util.Date
+import java.util.Locale
 
 object PdfGenerator {
-    fun generateAndSharePdf(context: Context, logs: List<ConfirmationLog>) {
-        if (logs.isEmpty()) {
-            return
-        }
+    fun generateAndSharePdf(
+        context: Context,
+        logs: List<ConfirmationLog>,
+        patientName: String = "",
+        caregiverName: String = "",
+        dateRangeLabel: String = "All Recorded Dates"
+    ) {
+        if (logs.isEmpty()) return
 
-        // Calculations
-        val doneCount = logs.count { it.action.uppercase(Locale.getDefault()) == "DONE" }
-        val skippedCount = logs.count { it.action.uppercase(Locale.getDefault()) == "SKIPPED" }
-        val snoozedCount = logs.count { it.action.uppercase(Locale.getDefault()) == "SNOOZED" }
-        val totalActionable = doneCount + skippedCount
-        val complianceRate = if (totalActionable > 0) {
-            (doneCount.toFloat() / totalActionable * 100).toInt()
-        } else 100
+        val doneCount = logs.count { it.action.equals("DONE", ignoreCase = true) }
+        val skippedCount = logs.count { it.action.equals("SKIPPED", ignoreCase = true) }
+        val missedCount = logs.count { it.action.equals("MISSED", ignoreCase = true) }
+        val snoozedCount = logs.count { it.action.equals("SNOOZED", ignoreCase = true) }
+        val actionable = doneCount + skippedCount + missedCount
+        val adherenceRate = if (actionable > 0) (doneCount * 100 / actionable) else 100
+
+        // Per-medication breakdown
+        data class MedStat(val name: String, val done: Int, val skippedOrMissed: Int, val rate: Int)
+        val medStats = logs.groupBy { it.reminderName }.map { (name, items) ->
+            val d = items.count { it.action.equals("DONE", ignoreCase = true) }
+            val sm = items.count { it.action.equals("SKIPPED", true) || it.action.equals("MISSED", true) }
+            val total = d + sm
+            val rate = if (total > 0) (d * 100 / total) else 100
+            MedStat(name, d, sm, rate)
+        }.sortedByDescending { it.done + it.skippedOrMissed }
 
         val pdfDocument = PdfDocument()
         val pageWidth = 595
         val pageHeight = 842
-        
-        // Define paints
-        val titlePaint = Paint().apply {
-            color = Color.parseColor("#1A3A5C")
-            textSize = 20f
+
+        val primaryTeal = Color.parseColor("#155E63")
+        val darkInk = Color.parseColor("#1E2A2B")
+        val mutedInk = Color.parseColor("#526163")
+        val warmBg = Color.parseColor("#FAF6F0")
+        val borderColor = Color.parseColor("#DFD8CC")
+        val sageGreen = Color.parseColor("#357A54")
+
+        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = primaryTeal
+            textSize = 15f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            isAntiAlias = true
         }
-
-        val subTitlePaint = Paint().apply {
-            color = Color.parseColor("#4A5568")
-            textSize = 12f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-            isAntiAlias = true
+        val subtitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = mutedInk
+            textSize = 9.5f
         }
-
-        val headerPaint = Paint().apply {
-            color = Color.parseColor("#1A3A5C")
-            textSize = 10f
+        val sectionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = primaryTeal
+            textSize = 11f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            isAntiAlias = true
         }
-
-        val textPaint = Paint().apply {
-            color = Color.parseColor("#2D3748")
-            textSize = 9f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-            isAntiAlias = true
-        }
-        
-        val boldTextPaint = Paint().apply {
-            color = Color.parseColor("#2D3748")
+        val headerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = darkInk
             textSize = 9f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            isAntiAlias = true
         }
-
-        val footerPaint = Paint().apply {
-            color = Color.parseColor("#718096")
-            textSize = 8f
+        val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = darkInk
+            textSize = 8.8f
+        }
+        val notePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = mutedInk
+            textSize = 7.8f
+        }
+        val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = mutedInk
+            textSize = 7.8f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
-            isAntiAlias = true
         }
-
-        val fillPrimaryPaint = Paint().apply {
-            color = Color.parseColor("#1A3A5C")
-            style = Paint.Style.FILL
-            isAntiAlias = true
-        }
-
-        val bannerPaint = Paint().apply {
-            color = Color.parseColor("#F0F4F8")
-            style = Paint.Style.FILL
-            isAntiAlias = true
-        }
-
-        val borderPaint = Paint().apply {
-            color = Color.parseColor("#CBD5E1")
+        val bannerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = warmBg }
+        val heroCardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = primaryTeal }
+        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = borderColor
             style = Paint.Style.STROKE
             strokeWidth = 1f
-            isAntiAlias = true
         }
+        val altRowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#F7F5F0") }
 
-        val rowAltPaint = Paint().apply {
-            color = Color.parseColor("#F8FAFC")
-            style = Paint.Style.FILL
-        }
-
-        // Status pill paints
-        val doneFillPaint = Paint().apply { color = Color.parseColor("#DCFCE7") } // light green
-        val doneTextPaint = Paint().apply {
-            color = Color.parseColor("#15803D")
-            textSize = 8f
+        val doneBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#E3F1E8") }
+        val doneFg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#1D4A31")
+            textSize = 7.5f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            isAntiAlias = true
+        }
+        val skipBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FBEAE8") }
+        val skipFg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#B83B32")
+            textSize = 7.5f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val snoozeBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FBF0E4") }
+        val snoozeFg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#7D4214")
+            textSize = 7.5f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
 
-        val skipFillPaint = Paint().apply { color = Color.parseColor("#FEE2E2") } // light red
-        val skipTextPaint = Paint().apply {
-            color = Color.parseColor("#B91C1C")
-            textSize = 8f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            isAntiAlias = true
-        }
-
-        val snoozeFillPaint = Paint().apply { color = Color.parseColor("#FEF3C7") } // light orange/yellow
-        val snoozeTextPaint = Paint().apply {
-            color = Color.parseColor("#B45309")
-            textSize = 8f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            isAntiAlias = true
-        }
-        
-        val defaultFillPaint = Paint().apply { color = Color.parseColor("#F1F5F9") }
-        val defaultTextPaint = Paint().apply {
-            color = Color.parseColor("#475569")
-            textSize = 8f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            isAntiAlias = true
-        }
-
-        val sdf = SimpleDateFormat("EEEE, MMM d, yyyy HH:mm", Locale.getDefault())
-        val generatedAtString = sdf.format(Date())
+        val generatedAt = SimpleDateFormat("MMM d, yyyy • h:mm a", Locale.getDefault()).format(Date())
+        val logSdf = SimpleDateFormat("MMM dd, h:mm a", Locale.getDefault())
 
         var pageNumber = 1
-        var pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create()
-        var currentPage = pdfDocument.startPage(pageInfo)
+        var currentPage = pdfDocument.startPage(
+            PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create()
+        )
         var canvas = currentPage.canvas
 
-        // We can draw a beautiful logo shield:
-        val logoX = 50f
-        val logoY = 60f
-        
-        fun drawHeaderAndMetaData(canvas: Canvas, pageNum: Int) {
-            // Draw a beautiful circular logo banner
-            canvas.drawRoundRect(25f, 30f, 415f, 90f, 8f, 8f, bannerPaint)
-            
-            val iconPaint = Paint().apply {
-                color = Color.parseColor("#27AE60")
-                style = Paint.Style.FILL
-                isAntiAlias = true
-            }
-            canvas.drawCircle(logoX + 10f, logoY, 15f, iconPaint)
-            
-            val iconCheckPaint = Paint().apply {
+        fun drawHeader(c: Canvas, pageNum: Int) {
+            c.drawRoundRect(32f, 28f, pageWidth - 32f, 94f, 10f, 10f, bannerPaint)
+            c.drawRoundRect(32f, 28f, pageWidth - 32f, 94f, 10f, 10f, borderPaint)
+
+            // Clean vector checkmark emblem
+            val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = sageGreen }
+            c.drawCircle(58f, 61f, 14f, badgePaint)
+            val checkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.WHITE
-                strokeWidth = 3f
+                strokeWidth = 2.6f
                 style = Paint.Style.STROKE
-                isAntiAlias = true
+                strokeCap = Paint.Cap.ROUND
             }
-            canvas.drawLine(logoX + 4f, logoY, logoX + 9f, logoY + 5f, iconCheckPaint)
-            canvas.drawLine(logoX + 9f, logoY + 5f, logoX + 17f, logoY - 5f, iconCheckPaint)
+            c.drawLine(52f, 61f, 56.5f, 65.5f, checkPaint)
+            c.drawLine(56.5f, 65.5f, 64.5f, 56f, checkPaint)
 
-            canvas.drawText("MEMOCARE COMPLIANCE JOURNAL", logoX + 40f, logoY - 4f, titlePaint.apply { textSize = 13f })
-            canvas.drawText("Generated at: $generatedAtString", logoX + 40f, logoY + 14f, subTitlePaint)
-            
-            // Draw page number
-            canvas.drawText("Page $pageNum", pageWidth - 75f, logoY + 5f, subTitlePaint)
-            canvas.drawLine(35f, 100f, pageWidth - 35f, 100f, borderPaint)
+            c.drawText("MEMOCARE CARE & ADHERENCE REPORT", 82f, 50f, titlePaint)
+            val patientLine = buildString {
+                if (patientName.isNotBlank()) append("Patient: $patientName   ")
+                if (caregiverName.isNotBlank()) append("Helper: $caregiverName   ")
+                append("Period: $dateRangeLabel")
+            }
+            c.drawText(truncate(patientLine, 74), 82f, 67f, subtitlePaint)
+            c.drawText("Generated: $generatedAt", 82f, 82f, notePaint)
+            c.drawText("Page $pageNum", pageWidth - 78f, 50f, subtitlePaint)
         }
 
-        fun drawFooter(canvas: Canvas) {
-            canvas.drawLine(35f, pageHeight - 65f, pageWidth - 35f, pageHeight - 65f, borderPaint)
-            
-            val disclaimer2 = "MemoCare supports seamless routine tracking. Communicate with your care provider."
-            canvas.drawText("MemoCare Wellness Companion - Confidential Report", 35f, pageHeight - 50f, footerPaint)
-            canvas.drawText(disclaimer2, 35f, pageHeight - 38f, footerPaint)
+        fun drawFooter(c: Canvas) {
+            c.drawLine(32f, pageHeight - 54f, pageWidth - 32f, pageHeight - 54f, borderPaint)
+            c.drawText(
+                "MemoCare Care Companion — Personal adherence summary for family & healthcare discussions.",
+                32f,
+                pageHeight - 36f,
+                footerPaint
+            )
         }
 
-        // Draw page 1 headers
-        drawHeaderAndMetaData(canvas, pageNumber)
+        fun nextPage(): Float {
+            drawFooter(canvas)
+            pdfDocument.finishPage(currentPage)
+            pageNumber++
+            currentPage = pdfDocument.startPage(
+                PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create()
+            )
+            canvas = currentPage.canvas
+            drawHeader(canvas, pageNumber)
+            return 116f
+        }
 
-        // Draw Summary Section
-        var yPos = 125f
-        
-        // Draw standard summary block
-        canvas.drawRoundRect(35f, yPos, pageWidth - 35f, yPos + 80f, 12f, 12f, fillPrimaryPaint)
-        
-        val summaryTitlePaint = Paint().apply {
+        drawHeader(canvas, pageNumber)
+        var yPos = 112f
+
+        // Hero Adherence Summary Banner with Vector Circular Progress Ring (no emoji)
+        canvas.drawRoundRect(32f, yPos, pageWidth - 32f, yPos + 84f, 14f, 14f, heroCardPaint)
+        val whiteTitle = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = 12f
+            textSize = 11.5f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            isAntiAlias = true
         }
-        val summaryTextPaint = Paint().apply {
-            color = Color.WHITE
-            textSize = 10f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-            isAntiAlias = true
+        val whiteBody = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#E6F4F3")
+            textSize = 9.5f
         }
-        
-        canvas.drawText("PERFORMANCE INSIGHTS", 55f, yPos + 25f, summaryTitlePaint)
-        canvas.drawText("Compliance Score: $complianceRate%", 55f, yPos + 45f, summaryTextPaint)
-        canvas.drawText("Completed: $doneCount  |  Skipped: $skippedCount  |  Snoozed: $snoozedCount  |  Total Logs: ${logs.size}", 55f, yPos + 62f, summaryTextPaint)
-        
-        // Draw visual indicator: nice green progress ring representing success or star matching rate
-        val ratingPaint = Paint().apply {
-            color = Color.parseColor("#27AE60")
-            textSize = 24f
+        canvas.drawText("ADHERENCE OVERVIEW ($dateRangeLabel)", 50f, yPos + 24f, whiteTitle)
+        canvas.drawText(
+            "Completed: $doneCount   •   Skipped: $skippedCount   •   Missed: $missedCount   •   Snoozed: $snoozedCount",
+            50f,
+            yPos + 46f,
+            whiteBody
+        )
+        canvas.drawText("Total recorded entries: ${logs.size}", 50f, yPos + 64f, whiteBody)
+
+        // Vector Ring Gauge on Right
+        val ringCenterX = pageWidth - 82f
+        val ringCenterY = yPos + 42f
+        val ringRect = RectF(ringCenterX - 24f, ringCenterY - 24f, ringCenterX + 24f, ringCenterY + 24f)
+        val ringTrack = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#30FFFFFF")
+            style = Paint.Style.STROKE
+            strokeWidth = 6f
         }
-        canvas.drawText("🏆", pageWidth - 85f, yPos + 50f, ratingPaint)
-        
-        yPos += 105f
+        val ringProgress = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#8DD1A8")
+            style = Paint.Style.STROKE
+            strokeWidth = 6f
+            strokeCap = Paint.Cap.ROUND
+        }
+        canvas.drawArc(ringRect, 0f, 360f, false, ringTrack)
+        canvas.drawArc(ringRect, -90f, 360f * (adherenceRate / 100f), false, ringProgress)
+        val pctText = "$adherenceRate%"
+        val pctWidth = whiteTitle.measureText(pctText)
+        canvas.drawText(pctText, ringCenterX - pctWidth / 2f, ringCenterY + 4f, whiteTitle)
 
-        // Table headers info
-        canvas.drawText("CHRONOLOGICAL RECORD", 35f, yPos, headerPaint.apply { textSize = 11f })
-        yPos += 12f
-        canvas.drawLine(35f, yPos, pageWidth - 35f, yPos, borderPaint)
-        yPos += 18f
+        yPos += 106f
 
-        // Headers
-        canvas.drawText("#", 45f, yPos, headerPaint.apply { textSize = 9f })
-        canvas.drawText("Reminder Name", 85f, yPos, headerPaint)
-        canvas.drawText("Action / Status", 325f, yPos, headerPaint)
-        canvas.drawText("Logged Timestamp", 435f, yPos, headerPaint)
+        // Per-Medication Summary Table
+        if (medStats.isNotEmpty()) {
+            canvas.drawText("SUMMARY BY REMINDER", 32f, yPos, sectionPaint)
+            yPos += 14f
+            canvas.drawLine(32f, yPos, pageWidth - 32f, yPos, borderPaint)
+            yPos += 15f
+            canvas.drawText("Reminder", 40f, yPos, headerPaint)
+            canvas.drawText("Done", 330f, yPos, headerPaint)
+            canvas.drawText("Skipped/Missed", 390f, yPos, headerPaint)
+            canvas.drawText("Adherence", 495f, yPos, headerPaint)
+            yPos += 7f
+            canvas.drawLine(32f, yPos, pageWidth - 32f, yPos, borderPaint)
+            yPos += 16f
 
-        yPos += 8f
-        canvas.drawLine(35f, yPos, pageWidth - 35f, yPos, borderPaint)
-        yPos += 18f
+            medStats.forEachIndexed { idx, stat ->
+                if (yPos > pageHeight - 88f) {
+                    yPos = nextPage()
+                }
+                if (idx % 2 == 1) {
+                    canvas.drawRect(32f, yPos - 11f, pageWidth - 32f, yPos + 6f, altRowPaint)
+                }
+                canvas.drawText(truncate(stat.name, 42), 40f, yPos, bodyPaint)
+                canvas.drawText(stat.done.toString(), 335f, yPos, bodyPaint)
+                canvas.drawText(stat.skippedOrMissed.toString(), 420f, yPos, bodyPaint)
+                canvas.drawText("${stat.rate}%", 502f, yPos, headerPaint)
+                yPos += 19f
+            }
+            yPos += 12f
+        }
 
-        val logSdf = SimpleDateFormat("EEEE, MMM dd, hh:mm a", Locale.getDefault())
+        // Chronological Log Section
+        if (yPos > pageHeight - 130f) {
+            yPos = nextPage()
+        }
 
-        for (index in logs.indices) {
-            val log = logs[index]
-            
-            // Check page overflow
-            if (yPos > pageHeight - 95f) {
-                drawFooter(canvas)
-                pdfDocument.finishPage(currentPage)
-                
-                pageNumber++
-                pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create()
-                currentPage = pdfDocument.startPage(pageInfo)
-                canvas = currentPage.canvas
-                
-                // Draw header on new page
-                drawHeaderAndMetaData(canvas, pageNumber)
-                
-                // Table header
-                yPos = 130f
-                canvas.drawText("#", 45f, yPos, headerPaint)
-                canvas.drawText("Reminder Name", 85f, yPos, headerPaint)
-                canvas.drawText("Action / Status", 325f, yPos, headerPaint)
-                canvas.drawText("Logged Timestamp", 435f, yPos, headerPaint)
-                yPos += 8f
-                canvas.drawLine(35f, yPos, pageWidth - 35f, yPos, borderPaint)
-                yPos += 18f
+        fun drawChronoHeaders(y: Float): Float {
+            canvas.drawText("CHRONOLOGICAL CARE LOG", 32f, y, sectionPaint)
+            val lineY = y + 10f
+            canvas.drawLine(32f, lineY, pageWidth - 32f, lineY, borderPaint)
+            val hY = lineY + 15f
+            canvas.drawText("Reminder & Note", 40f, hY, headerPaint)
+            canvas.drawText("Status", 360f, hY, headerPaint)
+            canvas.drawText("Date & Time", 448f, hY, headerPaint)
+            canvas.drawLine(32f, hY + 7f, pageWidth - 32f, hY + 7f, borderPaint)
+            return hY + 22f
+        }
+
+        yPos = drawChronoHeaders(yPos)
+
+        logs.forEachIndexed { idx, log ->
+            val hasNote = log.notes.isNotBlank()
+            val rowHeight = if (hasNote) 30f else 20f
+            if (yPos + rowHeight > pageHeight - 66f) {
+                yPos = nextPage()
+                yPos = drawChronoHeaders(yPos)
             }
 
-            // Draw alternate rows
-            if (index % 2 == 1) {
-                canvas.drawRect(35f, yPos - 12f, pageWidth - 35f, yPos + 10f, rowAltPaint)
+            if (idx % 2 == 1) {
+                canvas.drawRect(32f, yPos - 12f, pageWidth - 32f, yPos + rowHeight - 14f, altRowPaint)
             }
 
-            // Row values
-            canvas.drawText((index + 1).toString(), 45f, yPos, boldTextPaint)
-            
-            // Handle long reminder names cleanly using truncation
-            val displayName = if (log.reminderName.length > 32) {
-                log.reminderName.substring(0, 29) + "..."
-            } else {
-                log.reminderName
+            canvas.drawText(truncate(log.reminderName, 44), 40f, yPos, bodyPaint)
+            if (hasNote) {
+                canvas.drawText(truncate("Note: ${log.notes}", 52), 40f, yPos + 11f, notePaint)
             }
-            canvas.drawText(displayName, 85f, yPos, textPaint)
 
-            // Status Pill Draw Box
-            val pillLeft = 325f
-            val pillTop = yPos - 10f
-            val pillRight = 385f
-            val pillBottom = yPos + 4f
-            
-            val logAction = log.action.uppercase(Locale.getDefault())
-            val (fillP, textP) = when (logAction) {
-                "DONE" -> Pair(doneFillPaint, doneTextPaint)
-                "SKIPPED" -> Pair(skipFillPaint, skipTextPaint)
-                "SNOOZED" -> Pair(snoozeFillPaint, snoozeTextPaint)
-                else -> Pair(defaultFillPaint, defaultTextPaint)
+            val status = log.action.uppercase(Locale.US)
+            val (pillBg, pillFg) = when (status) {
+                "DONE" -> doneBg to doneFg
+                "SKIPPED", "MISSED" -> skipBg to skipFg
+                else -> snoozeBg to snoozeFg
             }
-            
-            canvas.drawRoundRect(pillLeft, pillTop, pillRight, pillBottom, 4f, 4f, fillP)
-            
-            // Center status text inside pill
-            val textWidth = textP.measureText(logAction)
-            val pillWidth = pillRight - pillLeft
-            val xOffset = (pillWidth - textWidth) / 2
-            canvas.drawText(logAction, pillLeft + xOffset, yPos - 1f, textP)
+            canvas.drawRoundRect(356f, yPos - 10f, 424f, yPos + 4f, 6f, 6f, pillBg)
+            val tw = pillFg.measureText(status)
+            canvas.drawText(status, 356f + (68f - tw) / 2f, yPos - 0.5f, pillFg)
 
-            // Dynamic date/timestamp formatted
-            val logTimeFormatted = logSdf.format(Date(log.actionedAt))
-            canvas.drawText(logTimeFormatted, 435f, yPos, textPaint)
-
-            yPos += 22f
+            canvas.drawText(logSdf.format(Date(log.actionedAt)), 448f, yPos, bodyPaint)
+            yPos += rowHeight
         }
 
         drawFooter(canvas)
         pdfDocument.finishPage(currentPage)
 
-        // Save PDF to App Cache directory and share it
         try {
-            val cachePath = File(context.cacheDir, "compliance_pdfs")
-            if (!cachePath.exists()) {
-                cachePath.mkdirs()
+            val cacheDir = File(context.cacheDir, "compliance_pdfs").apply { mkdirs() }
+            val pdfFile = File(cacheDir, "memocare_compliance_report.pdf")
+            FileOutputStream(pdfFile).use { out ->
+                pdfDocument.writeTo(out)
+                out.flush()
             }
-            
-            val pdfFile = File(cachePath, "memocare_compliance_export.pdf")
-            val outputStream = FileOutputStream(pdfFile)
-            pdfDocument.writeTo(outputStream)
-            outputStream.flush()
-            outputStream.close()
-            
-            // Share intent
-            val pdfUri = FileProvider.getUriForFile(context, "io.github.moyeenhaider3.memocare.fileprovider", pdfFile)
-            val shareIntent = Intent().apply {
-                action = Intent.ACTION_SEND
-                putExtra(Intent.EXTRA_STREAM, pdfUri)
-                putExtra(Intent.EXTRA_TITLE, "MemoCare Compliance Report.pdf")
-                putExtra(Intent.EXTRA_SUBJECT, "MemoCare Compliance Report Export")
-                putExtra(Intent.EXTRA_TEXT, "Hello! Please find attached the professional MemoCare Medical Compliance Report detailing scheduled reminders, completed items, skipped tasks, and compliance rating.")
+            val uri = FileProvider.getUriForFile(
+                context,
+                "io.github.moyeenhaider3.memocare.fileprovider",
+                pdfFile
+            )
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "application/pdf"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, "MemoCare Adherence Report ($dateRangeLabel)")
+                putExtra(
+                    Intent.EXTRA_TEXT,
+                    "Attached is the MemoCare adherence report ($dateRangeLabel) with $adherenceRate% completion."
+                )
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            
-            context.startActivity(Intent.createChooser(shareIntent, "Share Medical Report (PDF)"))
+            context.startActivity(Intent.createChooser(shareIntent, "Share Care Report (PDF)"))
         } catch (e: Exception) {
-            e.printStackTrace()
-            android.widget.Toast.makeText(context, "Error compiling report: ${e.localizedMessage}", android.widget.Toast.LENGTH_LONG).show()
+            android.widget.Toast.makeText(
+                context,
+                "Could not export PDF: ${e.localizedMessage}",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
         } finally {
             pdfDocument.close()
         }
+    }
+
+    private fun truncate(text: String, maxLen: Int): String {
+        return if (text.length <= maxLen) text else text.take(maxLen - 3) + "..."
     }
 }

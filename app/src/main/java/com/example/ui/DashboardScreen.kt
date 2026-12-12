@@ -1,929 +1,1006 @@
 package com.example.ui
 
-import android.content.Context
-import android.content.Intent
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.data.AppDatabase
 import com.example.data.Reminder
-import com.example.data.ReminderRepository
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
+import com.example.ui.components.CareCard
+import com.example.ui.components.SkipReasonDialog
+import com.example.ui.components.StatusPill
+import com.example.ui.components.categoryIcon
+import com.example.ui.components.categoryTint
+import com.example.ui.components.hasMissingCriticalPermissions
+import com.example.ui.theme.LocalMemoCareColors
+import com.example.util.TimeFormatters
+import com.example.util.TtsSpeaker
+import java.util.Calendar
 
-@OptIn(ExperimentalMaterial3Api::class)
+private enum class TodayFilter(val label: String) {
+    ALL("All"),
+    PENDING("Pending"),
+    DONE("Done")
+}
+
 @Composable
-fun DashboardScreen(
-    textSizePref: String,
-    highContrastPref: Boolean,
-    onNavigateToSettings: () -> Unit,
-    onNavigateToTemplates: () -> Unit,
-    onNavigateToHistory: () -> Unit,
-    onNavigateToAdd: () -> Unit,
-    onNavigateToEdit: (Int) -> Unit,
-    onNavigateToPaywall: () -> Unit,
-    onNavigateToGuide: () -> Unit
+fun TodayScreen(
+    viewModel: CareViewModel,
+    onOpenRoutines: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onAddReminder: () -> Unit,
+    onEditReminder: (Int) -> Unit
 ) {
     val context = LocalContext.current
-    val db = remember { AppDatabase.getDatabase(context) }
-    val repo = remember { ReminderRepository(db.reminderDao(), context) }
+    val allReminders by viewModel.allReminders.collectAsStateWithLifecycle()
+    val prefs by viewModel.prefsState.collectAsStateWithLifecycle()
+    val patientCircle by viewModel.patientCircle.collectAsStateWithLifecycle()
+    val activeFamilyNotes by viewModel.activeFamilyNotes.collectAsStateWithLifecycle()
+    val care = LocalMemoCareColors.current
 
-    val allReminders by repo.allReminders.collectAsStateWithLifecycle(initialValue = emptyList())
-
-    val billingManager = remember { com.example.billing.BillingManager.getInstance(context) }
-    val isSubscribed by billingManager.isSubscribed.collectAsStateWithLifecycle(initialValue = false)
-
-    val primaryColor = if (highContrastPref) Color.Black else Color(0xFF1A3A5C)
-    val accentColor = if (highContrastPref) Color.Black else Color(0xFF0288D1)
-
-    // Bento Grid colors & styling
-    val bentoBg = if (highContrastPref) Color.White else Color(0xFFFDF8F6)
-    val bentoPurple = if (highContrastPref) Color.Black else Color(0xFF6750A4)
-    val bentoLightPurple = if (highContrastPref) Color.White else Color(0xFFEADDFF)
-    val bentoDarkText = if (highContrastPref) Color.Black else Color(0xFF21005D)
-    val bentoGrayBg = if (highContrastPref) Color.White else Color(0xFFF3EDF7)
-    val bentoBorder = if (highContrastPref) Color.Black else Color(0xFFE6E0E9)
-
-    var userName by remember { mutableStateOf("Abdul") }
-
-    LaunchedEffect(Unit) {
-        userName = repo.getPrefString("user_name", "Abdul")
+    val ttsSpeaker = remember { TtsSpeaker(context) }
+    DisposableEffect(Unit) {
+        onDispose { ttsSpeaker.shutdown() }
     }
 
-    fun scaleFont(baseSp: Int): Float {
-        return when (textSizePref) {
-            "Large" -> baseSp * 1.25f
-            "Extra Large" -> baseSp * 1.50f
-            else -> baseSp * 1.0f
+    var selectedFilter by remember { mutableStateOf(TodayFilter.ALL) }
+    var mealsExpanded by remember { mutableStateOf(false) }
+    var dismissReliabilityNudge by remember { mutableStateOf(false) }
+    var skipDialogTarget by remember { mutableStateOf<Reminder?>(null) }
+
+    val todayDow = remember { Calendar.getInstance().get(Calendar.DAY_OF_WEEK) }
+    val activeToday = remember(allReminders, todayDow) {
+        allReminders.filter { it.isActive && it.isActiveOnDay(todayDow) }
+    }
+
+    val chainTrees = remember(activeToday) { CareViewModel.buildChainTrees(activeToday) }
+    val flattened = remember(chainTrees) { CareViewModel.flattenTree(chainTrees) }
+
+    val totalCount = flattened.size
+    val doneCount = flattened.count { it.reminder.lastAction == "DONE" }
+
+    // Up Next spotlight: overdue first, then earliest pending scheduled reminder
+    val spotlightNode = remember(flattened) {
+        val pendingScheduled = flattened.filter { node ->
+            val r = node.reminder
+            (r.lastAction == null || r.lastAction == "SNOOZED") && !r.scheduledTime.isNullOrBlank()
         }
+        pendingScheduled.minWithOrNull(
+            compareBy<ChainTreeNode> { node ->
+                val overdue = TimeFormatters.overdueMinutes(node.reminder)
+                if (overdue != null && overdue > 0) 0 else 1
+            }.thenBy { node ->
+                TimeFormatters.minutesOfDay(node.reminder.scheduledTime) ?: Int.MAX_VALUE
+            }
+        )
     }
 
-    // Calculate completions
-    val totalToday = allReminders.size
-    val doneToday = allReminders.count { it.lastAction == "DONE" }
-    val progressFraction = if (totalToday > 0) doneToday.toFloat() / totalToday else 0.0f
-
-    var hasOverlayPermission by remember { mutableStateOf(true) }
-    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
-
-    DisposableEffect(lifecycleOwner) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                hasOverlayPermission = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
-                    android.provider.Settings.canDrawOverlays(context)
-                } else {
-                    true
-                }
+    val filteredFlat = remember(flattened, selectedFilter) {
+        when (selectedFilter) {
+            TodayFilter.ALL -> flattened
+            TodayFilter.PENDING -> flattened.filter {
+                it.reminder.lastAction == null ||
+                    it.reminder.lastAction == "SNOOZED" ||
+                    it.reminder.lastAction == "PAUSED_BY_PARENT"
+            }
+            TodayFilter.DONE -> flattened.filter {
+                it.reminder.lastAction in listOf("DONE", "SKIPPED", "MISSED")
             }
         }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-        }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(end = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        // User avatar box
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(bentoLightPurple),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Person,
-                                contentDescription = "Profile Avatar",
-                                tint = bentoDarkText,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
+    val bucketOrder = listOf("Morning", "Afternoon", "Evening", "Bedtime", "Waiting on Previous Step")
+    val groupedByBucket = remember(filteredFlat, allReminders) {
+        val rootTimeById = allReminders.associate { it.id to it.scheduledTime }
+        val map = linkedMapOf<String, MutableList<ChainTreeNode>>()
+        bucketOrder.forEach { map[it] = mutableListOf() }
 
-                        Column {
-                            Text(
-                                "Good Day Caregiver",
-                                fontSize = scaleFont(11).sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color.Gray
-                            )
-                            Text(
-                                text = userName,
-                                fontSize = scaleFont(18).sp,
-                                fontWeight = FontWeight.Bold,
-                                color = primaryColor
-                            )
-                        }
-                    }
-                },
-                actions = {
-                    IconButton(
-                        onClick = onNavigateToPaywall,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(if (isSubscribed) Color(0xFFE8F5E9) else (if (highContrastPref) Color.LightGray else Color(0xFFFFF8E1)))
-                    ) {
-                        Icon(
-                            imageVector = if (isSubscribed) Icons.Default.WorkspacePremium else Icons.Default.Star,
-                            contentDescription = "Subscription Detail",
-                            tint = if (isSubscribed) Color(0xFF2E7D32) else (if (highContrastPref) Color.Black else Color(0xFFFBC02D))
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(4.dp))
-                    IconButton(
-                        onClick = onNavigateToHistory,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(if (highContrastPref) Color.LightGray else Color.White)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.History,
-                            contentDescription = "History Logs",
-                            tint = primaryColor
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(4.dp))
-                    IconButton(
-                        onClick = onNavigateToSettings,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(if (highContrastPref) Color.LightGray else Color.White)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Settings,
-                            contentDescription = "Setting Options",
-                            tint = primaryColor
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(4.dp))
-                    IconButton(
-                        onClick = onNavigateToGuide,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(if (highContrastPref) Color.LightGray else Color.White)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.HelpOutline,
-                            contentDescription = "Show Caregiver User Manual",
-                            tint = primaryColor
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = bentoBg
-                )
-            )
-        },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = onNavigateToAdd,
-                containerColor = bentoPurple,
-                contentColor = Color.White,
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Icon(Icons.Default.Add, contentDescription = "Add Reminder Link")
+        filteredFlat.forEach { node ->
+            val effectiveTime = node.reminder.scheduledTime
+                ?: node.reminder.parentId?.let { rootTimeById[it] }
+            val bucket = if (!node.reminder.isChainStart && node.reminder.scheduledTime == null && node.reminder.lastAction == null) {
+                TimeFormatters.timeBucketFor(effectiveTime)
+            } else {
+                TimeFormatters.timeBucketFor(node.reminder.scheduledTime)
             }
+            map.getOrPut(bucket) { mutableListOf() }.add(node)
         }
-    ) { innerPadding ->
+        map.filterValues { it.isNotEmpty() }
+    }
+
+    val showReliabilityNudge = !dismissReliabilityNudge && hasMissingCriticalPermissions(context)
+    val careCircleConnected = patientCircle?.caregiverUids?.isNotEmpty() == true
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.TopCenter
+    ) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .background(bentoBg)
-                .padding(innerPadding)
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .widthIn(max = 640.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            item {
-                Spacer(modifier = Modifier.height(8.dp))
-            }
-
-            // Bento Grid Focus progress Card
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = bentoPurple),
-                    shape = RoundedCornerShape(28.dp),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(24.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(100.dp))
-                                    .background(Color.White.copy(alpha = 0.2f))
-                                    .padding(horizontal = 12.dp, vertical = 6.dp)
-                            ) {
-                                Text(
-                                    "DAILY PROGRESS ENGAGED",
-                                    fontSize = scaleFont(10).sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White,
-                                    letterSpacing = 1.sp
-                                )
-                            }
-
-                            // Simulation button helper
-                            Button(
-                                onClick = {
-                                    val simulateIntent = Intent(context, AlertActivity::class.java).apply {
-                                        putExtra("REMINDER_ID", 999)
-                                        putExtra("REMINDER_NAME", "Simulated Metformin Alert 500mg")
-                                        putExtra("REMINDER_NOTES", "Take 1 tablet before breakfast to observe full screen takeover.")
-                                        putExtra("REMINDER_TYPE", "Medical Test")
-                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    }
-                                    context.startActivity(simulateIntent)
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F)),
-                                shape = RoundedCornerShape(12.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                modifier = Modifier.height(32.dp)
-                            ) {
-                                Text("TEST TAKEOVER", fontSize = 9.sp, fontWeight = FontWeight.Black, color = Color.White)
-                            }
-                        }
-
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = "Daily Care Progress",
-                                color = Color.White.copy(alpha = 0.8f),
-                                fontSize = scaleFont(14).sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = "$doneToday of $totalToday Link Chains Done",
-                                color = Color.White,
-                                fontSize = scaleFont(20).sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            LinearProgressIndicator(
-                                progress = progressFraction,
-                                color = Color.White,
-                                trackColor = Color.White.copy(alpha = 0.25f),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(8.dp)
-                                    .clip(RoundedCornerShape(4.dp))
-                            )
-                            Text(
-                                text = "${(progressFraction * 100).toInt()}%",
-                                color = Color.White,
-                                fontSize = scaleFont(12).sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Bento Stats Row: Completed Tasks & Pending Alerts
-            item {
+            // 1. Compact Adaptive Header
+            item(key = "header") {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    // Card 1: Completed Tasks (Lavender)
-                    Card(
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 145.dp),
-                        colors = CardDefaults.cardColors(containerColor = bentoLightPurple),
-                        shape = RoundedCornerShape(28.dp),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                    Column(modifier = Modifier.weight(1f)) {
+                        val greeting = TimeFormatters.greetingForHour()
+                        val displayName = prefs.userName.trim()
+                        Text(
+                            text = if (displayName.isNotEmpty()) "$greeting, $displayName" else greeting,
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    if (totalCount > 0) {
+                        Surface(
+                            shape = RoundedCornerShape(99.dp),
+                            color = if (doneCount == totalCount) care.doneContainer else MaterialTheme.colorScheme.primaryContainer,
+                            border = if (care.isHighContrast) BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline) else null
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color.White.copy(alpha = 0.5f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.DoneAll,
-                                    contentDescription = null,
-                                    tint = bentoDarkText,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Column {
-                                Text(
-                                    text = "$doneToday",
-                                    fontSize = scaleFont(28).sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = bentoDarkText,
-                                    lineHeight = 30.sp
-                                )
-                                Text(
-                                    text = "Tasks Done",
-                                    fontSize = scaleFont(11).sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = bentoDarkText.copy(alpha = 0.7f),
-                                    softWrap = true
-                                )
-                            }
+                            Text(
+                                text = "$doneCount/$totalCount Done",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (doneCount == totalCount) care.onDoneContainer else MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
                         }
                     }
+                }
+            }
 
-                    // Card 2: Pending Alerts (Lilac / White with border)
-                    val pendingToday = (totalToday - doneToday).coerceAtLeast(0)
-                    Card(
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 145.dp),
-                        colors = CardDefaults.cardColors(containerColor = bentoGrayBg),
-                        shape = RoundedCornerShape(28.dp),
-                        border = BorderStroke(1.dp, bentoBorder),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            // 1.5 Gentle Family Note Banner from Caregiver
+            if (activeFamilyNotes.isNotEmpty()) {
+                val note = activeFamilyNotes.first()
+                item(key = "family_note_${note.id}") {
+                    CareCard(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        borderColor = MaterialTheme.colorScheme.primary
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color.White),
-                                contentAlignment = Alignment.Center
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Schedule,
+                                    imageVector = Icons.Rounded.VolunteerActivism,
                                     contentDescription = null,
-                                    tint = bentoPurple,
-                                    modifier = Modifier.size(20.dp)
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
-                            }
-                            Column {
                                 Text(
-                                    text = "$pendingToday",
-                                    fontSize = scaleFont(28).sp,
+                                    text = "Note from ${note.senderName.ifBlank { "Family" }}",
+                                    style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = bentoPurple,
-                                    lineHeight = 30.sp
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.weight(1f)
                                 )
-                                Text(
-                                    text = "Pending Alerts",
-                                    fontSize = scaleFont(11).sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = Color.Gray,
-                                    softWrap = true
-                                )
+                                IconButton(
+                                    onClick = {
+                                        ttsSpeaker.speak(
+                                            "Note from ${note.senderName}: ${note.message}",
+                                            slowAndClear = prefs.ttsSlowSpeed
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("family_note_speak_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.VolumeUp,
+                                        contentDescription = "Read note aloud",
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                }
+                            }
+                            Text(
+                                text = note.message,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                FilledTonalButton(
+                                    onClick = { viewModel.dismissFamilyNote(note.id) },
+                                    modifier = Modifier
+                                        .heightIn(min = 44.dp)
+                                        .testTag("family_note_dismiss_button")
+                                ) {
+                                    Text("Got it")
+                                }
                             }
                         }
                     }
                 }
             }
 
-            if (!hasOverlayPermission) {
-                item {
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (highContrastPref) Color.White else Color(0xFFFFF3E0)
-                        ),
-                        border = BorderStroke(
-                            1.dp,
-                            if (highContrastPref) Color.Black else Color(0xFFFFB74D)
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp)
+            // 2. Paused Today Banner (only when paused)
+            if (prefs.isPausedToday) {
+                item(key = "paused_banner") {
+                    CareCard(
+                        containerColor = care.warningContainer,
+                        borderColor = care.warning
                     ) {
                         Row(
-                            modifier = Modifier.padding(16.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Warning,
-                                contentDescription = "Permission Alert Warning",
-                                tint = Color(0xFFEF6C00),
-                                modifier = Modifier.size(24.dp)
+                                imageVector = Icons.Rounded.PauseCircle,
+                                contentDescription = "Alerts paused",
+                                tint = care.onWarningContainer
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    "Enable Direct Reminder Screen",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = scaleFont(13).sp,
-                                    color = if (highContrastPref) Color.Black else Color(0xFF0F172A)
+                                    text = "Alerts paused for today",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = care.onWarningContainer
                                 )
                                 Text(
-                                    "Show visual takeover screen directly over your current screen instead of just a standard notification.",
-                                    fontSize = scaleFont(11).sp,
-                                    color = if (highContrastPref) Color.Black else Color(0xFF475569)
+                                    text = "They will automatically resume tomorrow morning.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = care.onWarningContainer
                                 )
                             }
-                            Button(
-                                onClick = {
-                                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
-                                        try {
-                                            val intent = android.content.Intent(
-                                                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                                android.net.Uri.parse("package:${context.packageName}")
-                                            ).apply {
-                                                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                                            }
-                                            context.startActivity(intent)
-                                        } catch (e: Exception) {
-                                            val intentFallback = android.content.Intent(
-                                                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION
-                                            ).apply {
-                                                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                                            }
-                                            context.startActivity(intentFallback)
-                                        }
-                                    }
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF6C00)),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.height(32.dp)
+                            FilledTonalButton(
+                                onClick = { viewModel.setPausedToday(false) },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("resume_today_button")
                             ) {
-                                Text("ENABLE", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Text("Resume")
                             }
                         }
                     }
                 }
             }
 
-            // Quick Library Shortcut Row
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Button(
-                        onClick = onNavigateToTemplates,
-                        colors = ButtonDefaults.buttonColors(containerColor = bentoPurple.copy(alpha = 0.12f), contentColor = bentoPurple),
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp),
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+            // 3. Dismissible Alarm Reliability Nudge
+            if (showReliabilityNudge) {
+                item(key = "reliability_nudge") {
+                    CareCard(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant
                     ) {
                         Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.GridOn, 
-                                contentDescription = null, 
-                                modifier = Modifier.size(16.dp)
+                                imageVector = Icons.Rounded.NotificationsActive,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Template Library", 
-                                fontSize = scaleFont(11).sp, 
-                                fontWeight = FontWeight.Bold,
-                                softWrap = true,
-                                maxLines = 2,
-                                lineHeight = 13.sp
-                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Make sure alarms always ring",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Enable notifications & exact alarms in Settings.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = care.subtleText
+                                )
+                            }
+                            TextButton(
+                                onClick = onOpenSettings,
+                                modifier = Modifier.testTag("fix_reliability_button")
+                            ) {
+                                Text("Fix")
+                            }
+                            IconButton(
+                                onClick = { dismissReliabilityNudge = true },
+                                modifier = Modifier.testTag("dismiss_reliability_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Dismiss alert check",
+                                    tint = care.subtleText
+                                )
+                            }
                         }
                     }
-                    
-                    Button(
-                        onClick = {
-                            // Immediately seed local sample routines to show rich demo state in 1 tap
-                            CoroutineScope(Dispatchers.IO).launch {
-                                repo.seedSampleTemplates()
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.LightGray.copy(alpha = 0.25f), contentColor = Color.Black),
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp),
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+                }
+            }
+
+            // 4. Spotlight Hero Card OR Empty State OR All Done Card
+            item(key = "spotlight") {
+                when {
+                    activeToday.isEmpty() -> {
+                        EmptyTodayCard(
+                            onAddReminder = onAddReminder,
+                            onExplorePacks = onOpenRoutines
+                        )
+                    }
+                    spotlightNode != null -> {
+                        SpotlightHeroCard(
+                            node = spotlightNode,
+                            snoozeMinutes = prefs.snoozeDuration,
+                            onSpeak = {
+                                val r = spotlightNode.reminder
+                                val timeSpeak = TimeFormatters.formatTime12Hour(r.scheduledTime)
+                                val noteSpeak = if (r.notes.isNotBlank()) ". ${r.notes}" else ""
+                                ttsSpeaker.speak(
+                                    "Up next at $timeSpeak: ${r.name}$noteSpeak",
+                                    slowAndClear = prefs.ttsSlowSpeed
+                                )
+                            },
+                            onMarkDone = { viewModel.markReminderAction(spotlightNode.reminder.id, "DONE") },
+                            onSnooze = { viewModel.markReminderAction(spotlightNode.reminder.id, "SNOOZED") },
+                            onSkip = { skipDialogTarget = spotlightNode.reminder }
+                        )
+                    }
+                    else -> {
+                        AllDoneTodayCard(doneCount = doneCount, totalCount = totalCount)
+                    }
+                }
+            }
+
+            // 5. Compact Expandable "Just Happened?" Live Routine Trigger
+            if (activeToday.isNotEmpty()) {
+                item(key = "just_happened") {
+                    JustHappenedBar(
+                        expanded = mealsExpanded,
+                        todayShifts = prefs.todayShifts,
+                        onToggleExpand = { mealsExpanded = !mealsExpanded },
+                        onTriggerAnchor = { anchor -> viewModel.triggerMealShiftNow(anchor) },
+                        onResetAnchor = { anchor -> viewModel.resetMealShift(anchor) }
+                    )
+                }
+            }
+
+            // 6. Inline Filter Pills
+            if (activeToday.isNotEmpty()) {
+                item(key = "filters") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.SyncAlt, 
-                                contentDescription = null, 
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Auto-Seed Lists", 
-                                fontSize = scaleFont(11).sp, 
-                                fontWeight = FontWeight.Bold,
-                                softWrap = true,
-                                maxLines = 2,
-                                lineHeight = 13.sp
+                        TodayFilter.entries.forEach { filter ->
+                            val selected = selectedFilter == filter
+                            FilterChip(
+                                selected = selected,
+                                onClick = { selectedFilter = filter },
+                                label = {
+                                    Text(
+                                        text = filter.label,
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("today_filter_${filter.name.lowercase()}")
                             )
                         }
                     }
                 }
             }
 
-            item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onNavigateToGuide() },
-                    colors = CardDefaults.cardColors(containerColor = bentoPurple.copy(alpha = 0.08f)),
-                    shape = RoundedCornerShape(20.dp),
-                    border = BorderStroke(1.dp, bentoPurple.copy(alpha = 0.2f))
+            // 7. Time-of-Day Grouped Reminder Timeline
+            groupedByBucket.forEach { (bucketTitle, nodes) ->
+                item(key = "bucket_header_$bucketTitle") {
+                    Text(
+                        text = bucketTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = care.subtleText,
+                        modifier = Modifier.padding(top = 6.dp, bottom = 2.dp, start = 4.dp)
+                    )
+                }
+
+                items(nodes, key = { "today_item_${it.reminder.id}" }) { node ->
+                    TodayReminderRow(
+                        node = node,
+                        snoozeMinutes = prefs.snoozeDuration,
+                        onDone = { viewModel.markReminderAction(node.reminder.id, "DONE") },
+                        onSnooze = { viewModel.markReminderAction(node.reminder.id, "SNOOZED") },
+                        onSkip = { skipDialogTarget = node.reminder },
+                        onRunAnyway = { viewModel.overridePausedChild(node.reminder.id, node.reminder.name) },
+                        onEdit = { onEditReminder(node.reminder.id) }
+                    )
+                }
+            }
+        }
+    }
+
+    skipDialogTarget?.let { target ->
+        SkipReasonDialog(
+            reminderName = target.name,
+            careCircleConnected = careCircleConnected,
+            onConfirmSkip = { reason ->
+                viewModel.markReminderAction(target.id, "SKIPPED", reason)
+                skipDialogTarget = null
+            },
+            onDismiss = { skipDialogTarget = null }
+        )
+    }
+}
+
+@Composable
+private fun SpotlightHeroCard(
+    node: ChainTreeNode,
+    snoozeMinutes: Int,
+    onSpeak: () -> Unit,
+    onMarkDone: () -> Unit,
+    onSnooze: () -> Unit,
+    onSkip: () -> Unit
+) {
+    val r = node.reminder
+    val care = LocalMemoCareColors.current
+    val overdue = TimeFormatters.overdueMinutes(r)
+    val isOverdue = overdue != null && overdue > 0
+    val accentBg = if (isOverdue) care.warningContainer else MaterialTheme.colorScheme.primaryContainer
+    val accentFg = if (isOverdue) care.onWarningContainer else MaterialTheme.colorScheme.onPrimaryContainer
+
+    CareCard(
+        containerColor = MaterialTheme.colorScheme.surface,
+        borderColor = if (isOverdue) care.warning else MaterialTheme.colorScheme.primary
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(99.dp),
+                    color = accentBg
                 ) {
                     Row(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(bentoPurple.copy(alpha = 0.15f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Lightbulb,
-                                contentDescription = "Help Guide",
-                                tint = bentoPurple,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "How to use Connected Chains? 💡",
-                                fontSize = scaleFont(13).sp,
-                                fontWeight = FontWeight.Bold,
-                                color = bentoDarkText
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "Learn how to connect steps in order and check out real-life helpful examples.",
-                                fontSize = scaleFont(11).sp,
-                                color = Color.Gray,
-                                lineHeight = 14.sp
-                            )
-                        }
                         Icon(
-                            imageVector = Icons.Default.ChevronRight,
-                            contentDescription = "Open Guide",
-                            tint = bentoPurple,
-                            modifier = Modifier.size(20.dp)
+                            imageVector = if (isOverdue) Icons.Rounded.Schedule else Icons.Rounded.Upcoming,
+                            contentDescription = null,
+                            tint = accentFg,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = if (isOverdue) {
+                                "DUE ${TimeFormatters.formatDurationHuman(overdue!!)} AGO"
+                            } else {
+                                "UP NEXT • ${TimeFormatters.formatTime12Hour(r.scheduledTime)}"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = accentFg
                         )
                     }
                 }
+
+                IconButton(
+                    onClick = onSpeak,
+                    modifier = Modifier.testTag("spotlight_speak_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.VolumeUp,
+                        contentDescription = "Read reminder aloud",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
 
-            item {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                val (iconBg, iconFg) = categoryTint(r.type)
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(iconBg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = categoryIcon(r.type),
+                        contentDescription = r.type,
+                        tint = iconFg,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = r.name,
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = TimeFormatters.describeSchedule(r, node.parentName),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = care.subtleText
+                    )
+                }
+            }
+
+            if (r.notes.isNotBlank()) {
                 Text(
-                    "My Connected Chains Flow",
-                    fontSize = scaleFont(15).sp,
-                    fontWeight = FontWeight.Bold,
-                    color = bentoPurple
+                    text = r.notes,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
-            // 2. Schedule List of Anchored steps & Sub chain nodes
-            if (allReminders.isEmpty()) {
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(220.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(Icons.Default.AddAlarm, contentDescription = null, modifier = Modifier.size(56.dp), tint = Color.LightGray)
-                            Text("No reminder links created", fontSize = scaleFont(14).sp, color = Color.Gray, fontWeight = FontWeight.Bold)
-                            Text("Tap '+' to build manual links or tap 'Template Library' above to seed them.", fontSize = scaleFont(11).sp, color = Color.Gray)
-                        }
-                    }
-                }
-            } else {
-                // Grouping Logic: Get starting anchoring reminders, and map nested steps under them
-                val parents = allReminders.filter { it.isChainStart && it.parentId == null }
-                val satellitesMap = allReminders.filter { it.parentId != null }.groupBy { it.parentId }
-
-                if (!isSubscribed) {
-                    item(key = "premium_promo_banner") {
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onNavigateToPaywall() },
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (highContrastPref) Color.White else Color(0xFFFFFAEC)
-                            ),
-                            border = BorderStroke(
-                                width = 1.dp,
-                                color = if (highContrastPref) Color.Black else Color(0xFFFFD54F)
-                            ),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(CircleShape)
-                                        .background(if (highContrastPref) Color.Black else Color(0xFFFFF9C4)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.WorkspacePremium,
-                                        contentDescription = null,
-                                        tint = if (highContrastPref) Color.White else Color(0xFFF57F17),
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        "Try MemoCare Gold Premium Free",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = scaleFont(13).sp,
-                                        color = Color(0xFF5D4037)
-                                    )
-                                    Text(
-                                        "Unlock unlimited family helper updates, detailed history logs, and reliable full-screen alerts. Try the 30-day free trial today!",
-                                        fontSize = scaleFont(11).sp,
-                                        color = Color(0xFF795548),
-                                        lineHeight = 15.sp
-                                    )
-                                }
-                                Icon(
-                                    imageVector = Icons.Default.KeyboardArrowRight,
-                                    contentDescription = "Open Paywall Details",
-                                    tint = Color(0xFF795548)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                parents.forEach { parent ->
-                    item(key = "p-${parent.id}") {
-                        DashboardReminderCard(
-                            reminder = parent,
-                            scaleFont = ::scaleFont,
-                            accentColor = accentColor,
-                            onCardClick = { onNavigateToEdit(parent.id) },
-                            onDeleteClick = {
-                                CoroutineScope(Dispatchers.IO).launch {
-                                    repo.deleteReminderById(parent.id)
-                                }
-                            }
-                        )
-                    }
-
-                    // Render its child satellites
-                    val children = satellitesMap[parent.id] ?: emptyList()
-                    items(children, key = { "c-${it.id}" }) { child ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 24.dp),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            // Chains trailing dots logic using basic Canvas drawing
-                            Canvas(modifier = Modifier.width(20.dp).height(48.dp)) {
-                                val stroke = 2.dp.toPx()
-                                val pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
-                                drawLine(
-                                    color = Color.LightGray,
-                                    start = Offset(size.width / 2, 0f),
-                                    end = Offset(size.width / 2, size.height),
-                                    strokeWidth = stroke,
-                                    pathEffect = pathEffect
-                                )
-                                drawLine(
-                                    color = Color.LightGray,
-                                    start = Offset(size.width / 2, size.height / 2),
-                                    end = Offset(size.width, size.height / 2),
-                                    strokeWidth = stroke,
-                                    pathEffect = pathEffect
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.width(6.dp))
-
-                            Box(modifier = Modifier.weight(1f)) {
-                                DashboardReminderCard(
-                                    reminder = child,
-                                    scaleFont = ::scaleFont,
-                                    accentColor = accentColor.copy(alpha = 0.8f),
-                                    prefixLabel = "Chained satellite step: ",
-                                    onCardClick = { onNavigateToEdit(child.id) },
-                                    onDeleteClick = {
-                                        CoroutineScope(Dispatchers.IO).launch {
-                                            repo.deleteReminderById(child.id)
-                                        }
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
+            Button(
+                onClick = onMarkDone,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 54.dp)
+                    .testTag("spotlight_done_button"),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.CheckCircle,
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Mark Done",
+                    style = MaterialTheme.typography.titleMedium
+                )
             }
 
-            item {
-                Spacer(modifier = Modifier.height(80.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onSnooze,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("spotlight_snooze_button"),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Snooze,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Snooze ${snoozeMinutes}m", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+
+                TextButton(
+                    onClick = onSkip,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("spotlight_skip_button")
+                ) {
+                    Text(
+                        text = "Skip",
+                        color = care.skipped,
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-fun DashboardReminderCard(
-    reminder: Reminder,
-    scaleFont: (Int) -> Float,
-    accentColor: Color,
-    prefixLabel: String = "",
-    onCardClick: () -> Unit,
-    onDeleteClick: () -> Unit
-) {
-    val statusColor = when (reminder.lastAction) {
-        "DONE" -> Color(0xFF27AE60)
-        "SKIPPED" -> Color(0xFFD32F2F)
-        "SNOOZED" -> Color(0xFFFF9800)
-        else -> Color.Gray
-    }
-
-    val statusText = when (reminder.lastAction) {
-        "DONE" -> "DONE"
-        "SKIPPED" -> "SKIPPED"
-        "SNOOZED" -> "SNOOZED"
-        else -> "WAITING"
-    }
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onCardClick),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        shape = RoundedCornerShape(24.dp),
-        border = BorderStroke(1.dp, Color(0xFFE6E0E9)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+private fun AllDoneTodayCard(doneCount: Int, totalCount: Int) {
+    val care = LocalMemoCareColors.current
+    CareCard(
+        containerColor = care.doneContainer,
+        borderColor = care.done
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Left color accent strip
-            Box(
-                modifier = Modifier
-                    .width(4.dp)
-                    .height(48.dp)
-                    .clip(RoundedCornerShape(100.dp))
-                    .background(statusColor)
+            Icon(
+                imageVector = Icons.Rounded.CheckCircle,
+                contentDescription = "All reminders complete",
+                tint = care.done,
+                modifier = Modifier.size(40.dp)
             )
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                if (prefixLabel.isNotBlank()) {
-                    Text(
-                        text = prefixLabel.uppercase(),
-                        fontSize = scaleFont(8).sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.Gray,
-                        letterSpacing = 1.sp
-                    )
-                }
-                
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = reminder.name,
-                    fontSize = scaleFont(15).sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF1E293B)
+                    text = "All caught up for today",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = care.onDoneContainer
                 )
+                Text(
+                    text = "You completed $doneCount of $totalCount scheduled tasks. Everything resets fresh tomorrow morning.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = care.onDoneContainer
+                )
+            }
+        }
+    }
+}
 
-                if (reminder.notes.isNotBlank()) {
-                    Text(
-                        text = reminder.notes,
-                        fontSize = scaleFont(11).sp,
-                        color = Color.Gray
-                    )
-                }
+@Composable
+private fun EmptyTodayCard(
+    onAddReminder: () -> Unit,
+    onExplorePacks: () -> Unit
+) {
+    val care = LocalMemoCareColors.current
+    CareCard {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Favorite,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(36.dp)
+            )
+            Text(
+                text = "Your daily care plan is ready",
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "Add your first medication or pick a ready-made Care Pack for Diabetes, Blood Pressure, School Morning, or Hydration.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = care.subtleText
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Button(
+                onClick = onExplorePacks,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .testTag("empty_explore_packs_button"),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Icon(Icons.Rounded.AutoAwesome, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Explore Care Packs")
+            }
+            OutlinedButton(
+                onClick = onAddReminder,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 50.dp)
+                    .testTag("empty_add_reminder_button"),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Create Custom Reminder")
+            }
+        }
+    }
+}
 
+@Composable
+private fun JustHappenedBar(
+    expanded: Boolean,
+    todayShifts: Map<String, String>,
+    onToggleExpand: () -> Unit,
+    onTriggerAnchor: (String) -> Unit,
+    onResetAnchor: (String) -> Unit
+) {
+    val care = LocalMemoCareColors.current
+    val anchors = listOf(
+        "WakeUp" to "Wake Up",
+        "Breakfast" to "Breakfast",
+        "Lunch" to "Lunch",
+        "Dinner" to "Dinner",
+        "Sleep" to "Bedtime"
+    )
+
+    CareCard(
+        onClick = onToggleExpand,
+        modifier = Modifier.testTag("just_happened_toggle")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Schedule,
+                        imageVector = Icons.Rounded.Schedule,
                         contentDescription = null,
-                        modifier = Modifier.size(12.dp),
-                        tint = statusColor
+                        tint = MaterialTheme.colorScheme.primary
                     )
-                    Text(
-                        text = if (reminder.anchorEvent != "None") {
-                            "${reminder.scheduledTime ?: "Waiting"} (${reminder.anchorEvent} offset ${reminder.offsetMinutes}m)"
-                        } else {
-                            reminder.scheduledTime ?: "Static"
-                        },
-                        fontSize = scaleFont(11).sp,
-                        color = Color.DarkGray,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Column {
+                        Text(
+                            text = "Just Happened?",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (todayShifts.isEmpty()) {
+                                "Tap a meal if today's schedule shifted"
+                            } else {
+                                "Shifted today: ${todayShifts.keys.joinToString { TimeFormatters.anchorLabel(it) }}"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = care.subtleText
+                        )
+                    }
                 }
+                Icon(
+                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = if (expanded) "Collapse routine shift" else "Expand routine shift",
+                    tint = care.subtleText
+                )
             }
 
-            Spacer(modifier = Modifier.width(8.dp))
-
-            Column(
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                // Action visual tag status
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = statusColor.copy(alpha = 0.12f)),
-                    shape = RoundedCornerShape(8.dp)
+            AnimatedVisibility(visible = expanded) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    items(anchors) { (key, label) ->
+                        val shiftedTime = todayShifts[key]
+                        if (shiftedTime != null) {
+                            InputChip(
+                                selected = true,
+                                onClick = { onResetAnchor(key) },
+                                label = {
+                                    Text("$label ${TimeFormatters.formatTime12Hour(shiftedTime)}")
+                                },
+                                trailingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "Reset $label shift",
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("meal_shift_reset_$key")
+                            )
+                        } else {
+                            AssistChip(
+                                onClick = { onTriggerAnchor(key) },
+                                label = { Text("$label Now") },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("meal_shift_$key")
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TodayReminderRow(
+    node: ChainTreeNode,
+    snoozeMinutes: Int,
+    onDone: () -> Unit,
+    onSnooze: () -> Unit,
+    onSkip: () -> Unit,
+    onRunAnyway: () -> Unit,
+    onEdit: () -> Unit
+) {
+    val r = node.reminder
+    val care = LocalMemoCareColors.current
+    val indentDp = (node.depth * 18).coerceAtMost(54).dp
+    val isDone = r.lastAction == "DONE"
+    val isPausedByParent = r.lastAction == "PAUSED_BY_PARENT"
+    val isWaitingForParent = !r.isChainStart && r.scheduledTime == null && r.lastAction == null
+    val overdue = TimeFormatters.overdueMinutes(r)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = indentDp),
+        verticalAlignment = Alignment.Top
+    ) {
+        if (node.depth > 0) {
+            Icon(
+                imageVector = Icons.Rounded.SubdirectoryArrowRight,
+                contentDescription = "Follow-up step",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .padding(top = 16.dp, end = 6.dp)
+                    .size(20.dp)
+            )
+        }
+
+        CareCard(
+            modifier = Modifier
+                .weight(1f)
+                .testTag("today_card_${r.id}"),
+            containerColor = if (isDone) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+            else MaterialTheme.colorScheme.surface,
+            onClick = onEdit
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    val (iconBg, iconFg) = categoryTint(r.type)
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(if (isDone) care.doneContainer else iconBg),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isDone) Icons.Rounded.Check else categoryIcon(r.type),
+                            contentDescription = r.type,
+                            tint = if (isDone) care.done else iconFg,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = r.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textDecoration = if (isDone) TextDecoration.LineThrough else TextDecoration.None
+                        )
+                        val timeOrWait = when {
+                            isWaitingForParent -> "Waits for ${node.parentName ?: "previous step"}"
+                            isPausedByParent -> "Paused because ${node.parentName ?: "previous step"} was skipped"
+                            else -> "${TimeFormatters.formatTime12Hour(r.scheduledTime)} • ${TimeFormatters.describeSchedule(r, node.parentName)}"
+                        }
+                        Text(
+                            text = timeOrWait,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = care.subtleText
+                        )
+                        if (r.updatedByRole == "caregiver" && r.updatedByName.isNotBlank()) {
+                            Text(
+                                text = "Updated by ${r.updatedByName}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+
+                    StatusPill(action = r.lastAction, overdueMinutes = overdue)
+                }
+
+                if (r.notes.isNotBlank() && !isDone) {
                     Text(
-                        text = statusText,
-                        color = statusColor,
-                        fontSize = scaleFont(10).sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        text = r.notes,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                // Delete Icon button to keep management easy
-                IconButton(
-                    onClick = onDeleteClick,
-                    modifier = Modifier.size(24.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = "Delete Link",
-                        tint = Color.Gray.copy(alpha = 0.8f),
-                        modifier = Modifier.size(16.dp)
-                    )
+                // Inline quick actions
+                when {
+                    isPausedByParent -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            FilledTonalButton(
+                                onClick = onRunAnyway,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("run_anyway_${r.id}")
+                            ) {
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Run Anyway")
+                            }
+                        }
+                    }
+                    r.lastAction == null || r.lastAction == "SNOOZED" -> {
+                        if (!isWaitingForParent) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Button(
+                                    onClick = onDone,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("quick_done_${r.id}"),
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Done")
+                                }
+                                OutlinedButton(
+                                    onClick = onSnooze,
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("quick_snooze_${r.id}"),
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                                ) {
+                                    Text("${snoozeMinutes}m")
+                                }
+                                TextButton(
+                                    onClick = onSkip,
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("quick_skip_${r.id}")
+                                ) {
+                                    Text("Skip", color = care.skipped)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

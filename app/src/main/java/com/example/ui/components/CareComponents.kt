@@ -1,0 +1,250 @@
+package com.example.ui.components
+
+import android.Manifest
+import android.app.AlarmManager
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import com.example.ui.theme.LocalMemoCareColors
+import com.example.util.TimeFormatters
+
+@Composable
+fun CareCard(
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surface,
+    borderColor: Color = LocalMemoCareColors.current.cardBorder,
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val careColors = LocalMemoCareColors.current
+    val shape = RoundedCornerShape(20.dp)
+    val border = BorderStroke(careColors.borderWidth, borderColor)
+
+    if (onClick != null) {
+        Surface(
+            onClick = onClick,
+            modifier = modifier,
+            shape = shape,
+            color = containerColor,
+            border = border,
+            shadowElevation = if (careColors.isDark || careColors.isHighContrast) 0.dp else 1.dp
+        ) {
+            Column(content = content)
+        }
+    } else {
+        Surface(
+            modifier = modifier,
+            shape = shape,
+            color = containerColor,
+            border = border,
+            shadowElevation = if (careColors.isDark || careColors.isHighContrast) 0.dp else 1.dp
+        ) {
+            Column(content = content)
+        }
+    }
+}
+
+@Composable
+fun categoryIcon(type: String): ImageVector = when (type) {
+    "Medical" -> Icons.Rounded.Medication
+    "Meal" -> Icons.Rounded.Restaurant
+    "Hydration" -> Icons.Rounded.WaterDrop
+    "Kids" -> Icons.Rounded.School
+    else -> Icons.Rounded.WbSunny
+}
+
+@Composable
+fun categoryTint(type: String): Pair<Color, Color> {
+    val cs = MaterialTheme.colorScheme
+    val care = LocalMemoCareColors.current
+    return when (type) {
+        "Medical" -> cs.primaryContainer to cs.onPrimaryContainer
+        "Meal" -> care.warningContainer to care.onWarningContainer
+        "Hydration" -> cs.primaryContainer to cs.primary
+        "Kids" -> care.doneContainer to care.onDoneContainer
+        else -> cs.surfaceVariant to cs.onSurfaceVariant
+    }
+}
+
+@Composable
+fun StatusPill(
+    action: String?,
+    overdueMinutes: Int? = null,
+    modifier: Modifier = Modifier
+) {
+    val care = LocalMemoCareColors.current
+    val cs = MaterialTheme.colorScheme
+
+    val (label, bg, fg) = when {
+        action == "DONE" -> Triple("Done", care.doneContainer, care.onDoneContainer)
+        action == "SNOOZED" -> Triple("Snoozed", care.warningContainer, care.onWarningContainer)
+        action == "SKIPPED" -> Triple("Skipped", care.skippedContainer, care.skipped)
+        action == "MISSED" -> Triple("Missed", care.skippedContainer, care.skipped)
+        action == "PAUSED_BY_PARENT" -> Triple("Paused", cs.surfaceVariant, cs.onSurfaceVariant)
+        overdueMinutes != null && overdueMinutes > 0 -> Triple(
+            "Overdue ${TimeFormatters.formatDurationHuman(overdueMinutes)}",
+            care.warningContainer,
+            care.onWarningContainer
+        )
+        else -> return
+    }
+
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(99.dp),
+        color = bg,
+        border = if (care.isHighContrast) BorderStroke(1.5.dp, cs.outline) else null
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = fg,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+        )
+    }
+}
+
+val SKIP_REASON_OPTIONS = listOf(
+    "Already took it earlier" to Icons.Rounded.CheckCircleOutline,
+    "Not feeling well today" to Icons.Rounded.Healing,
+    "Ran out of medicine" to Icons.Rounded.Inventory2,
+    "Doctor advised to skip" to Icons.Rounded.MedicalServices,
+    "Skip without a reason" to Icons.Rounded.SkipNext
+)
+
+@Composable
+fun SkipReasonDialog(
+    reminderName: String,
+    careCircleConnected: Boolean,
+    onConfirmSkip: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val care = LocalMemoCareColors.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "Skip $reminderName?",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Tap a quick reason so your care log stays accurate.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = care.subtleText
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SKIP_REASON_OPTIONS.forEachIndexed { index, (label, icon) ->
+                    val reasonPayload = if (index == SKIP_REASON_OPTIONS.lastIndex) "" else label
+                    OutlinedButton(
+                        onClick = { onConfirmSkip(reasonPayload) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 50.dp)
+                            .testTag("skip_reason_option_$index"),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(care.borderWidth, care.cardBorder),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+
+                if (careCircleConnected) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Diversity1,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Your Care Circle dashboard updates automatically so family stays informed.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("skip_dialog_cancel")
+            ) {
+                Text("Go Back", style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    )
+}
+
+fun hasMissingCriticalPermissions(context: Context): Boolean {
+    val notifMissing = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) != PackageManager.PERMISSION_GRANTED
+    } else false
+
+    val exactMissing = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+        am?.canScheduleExactAlarms() == false
+    } else false
+
+    return notifMissing || exactMissing
+}

@@ -1,0 +1,204 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Signed-in MemoCare user account preferences and active Care Circle role.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "displayName": { "type": "string", "description": "User display name" },
+        "email": { "type": "string", "description": "Google account email" },
+        "photoUrl": { "type": "string", "description": "Optional profile photo URL" },
+        "role": { "type": "string", "enum": ["patient", "caregiver", "unset"] },
+        "activeCircleId": { "type": "string", "description": "Selected Care Circle ID" },
+        "phoneNumber": { "type": "string", "description": "Optional phone number for 1-tap call" },
+        "backgroundAlertsEnabled": { "type": "boolean", "description": "Whether 15-min caregiver alert checks are enabled" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "CircleInvite": {
+      "title": "CircleInvite",
+      "description": "6-character invite code mapping to a Patient Care Circle.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "description": "6-character uppercase alphanumeric invite code" },
+        "circleId": { "type": "string", "description": "Target Care Circle ID (matches patientUid)" },
+        "patientUid": { "type": "string", "description": "Owner patient UID" },
+        "patientName": { "type": "string", "description": "Loved one display name" },
+        "active": { "type": "boolean", "description": "Whether the invite code is currently redeemable" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "circleId", "patientUid", "patientName", "active", "createdAt"]
+    },
+    "CareCircle": {
+      "title": "CareCircle",
+      "description": "Root document connecting one Patient with up to 10 trusted family Caregivers.",
+      "type": "object",
+      "properties": {
+        "patientUid": { "type": "string" },
+        "patientName": { "type": "string" },
+        "patientPhone": { "type": "string" },
+        "inviteCode": { "type": "string" },
+        "memberUids": { "type": "array", "items": { "type": "string" } },
+        "caregiverUids": { "type": "array", "items": { "type": "string" } },
+        "caregiverNames": { "type": "object" },
+        "remindersPaused": { "type": "boolean" },
+        "breakfastHour": { "type": "integer" },
+        "breakfastMinute": { "type": "integer" },
+        "lunchHour": { "type": "integer" },
+        "lunchMinute": { "type": "integer" },
+        "dinnerHour": { "type": "integer" },
+        "dinnerMinute": { "type": "integer" },
+        "lastActiveAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["patientUid", "patientName", "inviteCode", "memberUids", "caregiverUids", "remindersPaused", "createdAt", "updatedAt"]
+    },
+    "LiveSyncSnapshot": {
+      "title": "LiveSyncSnapshot",
+      "description": "Single-document live status summary for instant caregiver onboarding.",
+      "type": "object",
+      "properties": {
+        "circleId": { "type": "string" },
+        "patientUid": { "type": "string" },
+        "patientName": { "type": "string" },
+        "todayDateYmd": { "type": "string" },
+        "totalActiveCount": { "type": "integer" },
+        "doneTodayCount": { "type": "integer" },
+        "skippedTodayCount": { "type": "integer" },
+        "missedTodayCount": { "type": "integer" },
+        "adherencePercent": { "type": "integer" },
+        "remindersPaused": { "type": "boolean" },
+        "nextReminderTitle": { "type": "string" },
+        "nextReminderTimeLabel": { "type": "string" },
+        "summaryItems": { "type": "array", "items": { "type": "object" } },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["circleId", "patientUid", "todayDateYmd", "totalActiveCount", "adherencePercent", "updatedAt"]
+    },
+    "SyncedReminder": {
+      "title": "SyncedReminder",
+      "description": "Two-way synced routine item editable by Patient or Caregiver.",
+      "type": "object",
+      "properties": {
+        "syncId": { "type": "string" },
+        "circleId": { "type": "string" },
+        "memberUids": { "type": "array", "items": { "type": "string" } },
+        "title": { "type": "string" },
+        "category": { "type": "string" },
+        "anchor": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "deleted": { "type": "boolean" },
+        "anchorType": { "type": "string" },
+        "anchorTime": { "type": "string" },
+        "parentSyncId": { "type": "string" },
+        "delayMinutes": { "type": "integer" },
+        "escalationMinutes": { "type": "integer" },
+        "dosageOrNote": { "type": "string" },
+        "lastAction": { "type": "string" },
+        "lastActionTime": { "type": "integer" },
+        "lastActionDateYmd": { "type": "string" },
+        "scheduleUpdatedAt": { "type": "integer" },
+        "updatedByUid": { "type": "string" },
+        "updatedByName": { "type": "string" },
+        "updatedByRole": { "type": "string", "enum": ["patient", "caregiver"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["syncId", "circleId", "memberUids", "title", "category", "anchor", "active", "deleted", "updatedByUid", "updatedByRole", "createdAt", "updatedAt"]
+    },
+    "SyncedLog": {
+      "title": "SyncedLog",
+      "description": "Patient adherence log entry shared with Care Circle for live history and Doctor PDFs.",
+      "type": "object",
+      "properties": {
+        "circleId": { "type": "string" },
+        "memberUids": { "type": "array", "items": { "type": "string" } },
+        "reminderSyncId": { "type": "string" },
+        "reminderTitle": { "type": "string" },
+        "category": { "type": "string" },
+        "action": { "type": "string", "enum": ["DONE", "SNOOZED", "SKIPPED", "MISSED"] },
+        "skipReason": { "type": "string" },
+        "actionedAtMillis": { "type": "integer" },
+        "scheduledAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["circleId", "memberUids", "reminderTitle", "category", "action", "actionedAtMillis", "createdAt"]
+    },
+    "CaregiverAlert": {
+      "title": "CaregiverAlert",
+      "description": "Low-fatigue actionable caregiver alert emitted only on SKIPPED or MISSED events.",
+      "type": "object",
+      "properties": {
+        "circleId": { "type": "string" },
+        "memberUids": { "type": "array", "items": { "type": "string" } },
+        "reminderSyncId": { "type": "string" },
+        "reminderTitle": { "type": "string" },
+        "category": { "type": "string" },
+        "alertType": { "type": "string", "enum": ["SKIPPED", "MISSED"] },
+        "skipReason": { "type": "string" },
+        "patientName": { "type": "string" },
+        "acknowledged": { "type": "boolean" },
+        "acknowledgedByUid": { "type": "string" },
+        "acknowledgedByName": { "type": "string" },
+        "acknowledgedAtMillis": { "type": "integer" },
+        "occurredAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["circleId", "memberUids", "reminderTitle", "category", "alertType", "acknowledged", "occurredAtMillis", "createdAt"]
+    },
+    "FamilyNote": {
+      "title": "FamilyNote",
+      "description": "Gentle check-in note from caregiver shown as a warm banner on the Patient Today screen.",
+      "type": "object",
+      "properties": {
+        "circleId": { "type": "string" },
+        "memberUids": { "type": "array", "items": { "type": "string" } },
+        "senderUid": { "type": "string" },
+        "senderName": { "type": "string" },
+        "message": { "type": "string" },
+        "dismissed": { "type": "boolean" },
+        "sentAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["circleId", "memberUids", "senderUid", "senderName", "message", "dismissed", "sentAtMillis", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private per-user profile and mode settings."
+    },
+    "/circle_invites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/CircleInvite" },
+      "description": "Lookup-only 6-character Care Circle invite codes."
+    },
+    "/care_circles/{circleId}": {
+      "schema": { "$ref": "#/entities/CareCircle" },
+      "description": "Care Circle root document shared by patient and connected caregivers."
+    },
+    "/care_circles/{circleId}/sync/{docId}": {
+      "schema": { "$ref": "#/entities/LiveSyncSnapshot" },
+      "description": "Single-document live snapshot (docId='live') for instant caregiver join visibility."
+    },
+    "/care_circles/{circleId}/reminders/{syncId}": {
+      "schema": { "$ref": "#/entities/SyncedReminder" },
+      "description": "Two-way synced routine chain items."
+    },
+    "/care_circles/{circleId}/logs/{logId}": {
+      "schema": { "$ref": "#/entities/SyncedLog" },
+      "description": "Adherence history logs."
+    },
+    "/care_circles/{circleId}/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/CaregiverAlert" },
+      "description": "Actionable SKIPPED and MISSED caregiver alerts."
+    },
+    "/care_circles/{circleId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/FamilyNote" },
+      "description": "Gentle family check-in notes."
+    }
+  }
+}

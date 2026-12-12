@@ -1,467 +1,222 @@
 package com.example.ui
 
-import androidx.compose.animation.*
-import androidx.compose.foundation.BorderStroke
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.example.data.ReminderRepository
+import com.example.ui.components.CareCard
+import com.example.ui.theme.LocalMemoCareColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MemoCareGuideScreen(
-    textSizePref: String,
-    highContrastPref: Boolean,
-    onNavigateBack: () -> Unit
+    viewModel: CareViewModel,
+    onBack: () -> Unit
 ) {
-    val primaryColor = if (highContrastPref) Color.Black else Color(0xFF1A3A5C)
-    val accentColor = if (highContrastPref) Color.Black else Color(0xFF0288D1)
-    val bentoBg = if (highContrastPref) Color.White else Color(0xFFFDF8F6)
-    val bentoPurple = if (highContrastPref) Color.Black else Color(0xFF6750A4)
-    val bentoLightPurple = if (highContrastPref) Color.White else Color(0xFFEADDFF)
-    val bentoDarkText = if (highContrastPref) Color.Black else Color(0xFF21005D)
-    val bentoGrayBg = if (highContrastPref) Color.White else Color(0xFFF3EDF7)
-    val bentoBorder = if (highContrastPref) Color.Black else Color(0xFFE6E0E9)
-
-    var selectedTab by remember { mutableStateOf(0) } // 0 = Scenarios & Chains, 1 = Field Decoder, 2 = FAQ & Templates
-
-    fun scaleFont(baseSp: Int): Float {
-        return when (textSizePref) {
-            "Large" -> baseSp * 1.25f
-            "Extra Large" -> baseSp * 1.50f
-            else -> baseSp * 1.0f
-        }
-    }
+    val care = LocalMemoCareColors.current
+    BackHandler(onBack = onBack)
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = {
-                    Text(
-                        text = "Caregiver & Setup Guide",
-                        fontSize = scaleFont(18).sp,
-                        fontWeight = FontWeight.Bold,
-                        color = primaryColor
-                    )
-                },
+                title = { Text("Caregiver Guide", style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(
-                            imageVector = Icons.Default.ArrowBack,
-                            contentDescription = "Back to dashboard",
-                            tint = primaryColor
-                        )
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.testTag("guide_back_button")
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = bentoBg)
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background
+                )
             )
         }
     ) { innerPadding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(bentoBg)
-                .padding(innerPadding)
-                .navigationBarsPadding()
+                .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter
         ) {
-            // Tab Selector Row
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(bentoGrayBg)
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                listOf("Scenarios", "Field Decoder", "FAQs & Templates").forEachIndexed { index, title ->
-                    val isSelected = selectedTab == index
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (isSelected) bentoPurple else Color.Transparent)
-                            .clickable { selectedTab = index }
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = title,
-                            fontSize = scaleFont(11).sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isSelected) Color.White else Color.Gray,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
-            }
-
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .widthIn(max = 640.dp)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                when (selectedTab) {
-                    0 -> GuideScenariosSection(::scaleFont, highContrastPref, bentoBorder, bentoLightPurple, bentoDarkText)
-                    1 -> GuideFieldDecoderSection(::scaleFont, highContrastPref, bentoBorder, bentoPurple, bentoLightPurple, bentoDarkText)
-                    2 -> GuideFaqSection(::scaleFont, highContrastPref, bentoBorder, bentoPurple, bentoLightPurple)
-                }
-                
-                Spacer(modifier = Modifier.height(32.dp))
-            }
-        }
-    }
-}
-
-@Composable
-fun GuideScenariosSection(
-    scaleFont: (Int) -> Float,
-    highContrastPref: Boolean,
-    bentoBorder: Color,
-    bentoLightPurple: Color,
-    bentoDarkText: Color
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        // Concept Introduction
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = bentoLightPurple),
-            shape = RoundedCornerShape(20.dp),
-            border = BorderStroke(1.dp, bentoBorder)
-        ) {
-            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(
-                        imageVector = Icons.Default.LinearScale,
-                        contentDescription = null,
-                        tint = bentoDarkText,
-                        modifier = Modifier.size(24.dp)
-                    )
-                    Text(
-                        text = "What is a Linked Chain?",
-                        fontSize = scaleFont(16).sp,
-                        fontWeight = FontWeight.Bold,
-                        color = bentoDarkText
-                    )
-                }
-                Text(
-                    text = "Traditional reminders fire at strict, set times. However, if care routines shift (e.g. eating breakfast late), subsequent alerts can overlap or fire too early. " +
-                            "\n\nMemoCare lets you group related tasks into a sequential 'Link Chain'. If Step A is delayed, Step B automatically shifts and won't go off until a calculated interval AFTER Step A is actually completed!",
-                    fontSize = scaleFont(12).sp,
-                    color = bentoDarkText.copy(alpha = 0.8f),
-                    lineHeight = 16.sp
-                )
-            }
-        }
-
-        Text(
-            text = "Real-World Care Scenarios",
-            fontSize = scaleFont(15).sp,
-            fontWeight = FontWeight.Bold,
-            color = bentoDarkText
-        )
-
-        // Scenario 1: Diabetic Routine
-        ScenarioCard(
-            title = "Scenario A: Daily Diabetic Care Chain",
-            icon = Icons.Default.Bloodtype,
-            accentColor = Color(0xFFD32F2F),
-            steps = listOf(
-                "1. Take Insulin (Linked to 'Breakfast' breakfast anchor)" to "Baseline alert scheduled around standard breakfast.",
-                "2. Post-Insulin Blood Glucose Test (30 mins AFTER Insulin Step)" to "Only fires after taking insulin, preventing premature painful fingerpricks.",
-                "3. Rehydrating Lifestyle Walk (15 mins AFTERglucose check)" to "Fires exactly after blood stats are reviewed to maintain routine."
-            ),
-            scaleFont = scaleFont,
-            bentoBorder = bentoBorder
-        )
-
-        // Scenario 2: Cardiac Lineup
-        ScenarioCard(
-            title = "Scenario B: Complex Cardiac Medication Timing",
-            icon = Icons.Default.Favorite,
-            accentColor = Color(0xFFE91E63),
-            steps = listOf(
-                "1. Blood Pressure Check (Morning Anchor, e.g. 08:00)" to "Measures standard resting cardiovascular state.",
-                "2. Beta Blocker Dosage (10 mins AFTER Blood Pressure check)" to "Fires only when baseline test is confirmed."
-            ),
-            scaleFont = scaleFont,
-            bentoBorder = bentoBorder
-        )
-
-        // Scenario 3: Pre-Meal Intake link
-        ScenarioCard(
-            title = "Scenario C: Pre-meal Stomach Settler",
-            icon = Icons.Default.Restaurant,
-            accentColor = Color(0xFFEF6C00),
-            steps = listOf(
-                "1. Drink Gastric Settler Water Check (30 mins BEFORE Lunch anchor)" to "Fires 30 minutes preceding lunch to prepare digestive tract."
-            ),
-            scaleFont = scaleFont,
-            bentoBorder = bentoBorder
-        )
-    }
-}
-
-@Composable
-fun ScenarioCard(
-    title: String,
-    icon: ImageVector,
-    accentColor: Color,
-    steps: List<Pair<String, String>>,
-    scaleFont: (Int) -> Float,
-    bentoBorder: Color
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, bentoBorder)
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(accentColor.copy(alpha = 0.12f)),
-                    contentAlignment = Alignment.Center
+                CareCard(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    borderColor = MaterialTheme.colorScheme.primary
                 ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = accentColor,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                Text(
-                    text = title,
-                    fontSize = scaleFont(13).sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.Black
-                )
-            }
-
-            Divider(color = bentoBorder.copy(alpha = 0.5f))
-
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                steps.forEach { (header, desc) ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.SubdirectoryArrowRight,
-                            contentDescription = null,
-                            tint = Color.Gray,
-                            modifier = Modifier
-                                .size(16.dp)
-                                .padding(top = 2.dp)
+                        Text(
+                            text = "How MemoCare Works",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
-                        Column {
-                            Text(
-                                text = header,
-                                fontSize = scaleFont(11).sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.Black
-                            )
-                            Text(
-                                text = desc,
-                                fontSize = scaleFont(10).sp,
-                                color = Color.Gray
-                            )
-                        }
+                        Text(
+                            text = "MemoCare adapts to real life—meals, wake-up times, and follow-up medicine gaps—so older adults and caregivers stay calm and on track.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
                     }
                 }
+
+                GuideConceptCard(
+                    icon = Icons.Rounded.Schedule,
+                    title = "1. Daily Routine Anchors",
+                    body = "Set Wake Up, Breakfast, Lunch, Dinner, and Bedtime once in Settings. If meals run late on any day, open 'Just Happened?' on the Today tab to shift today's reminders automatically."
+                )
+
+                GuideConceptCard(
+                    icon = Icons.Rounded.Link,
+                    title = "2. Step-by-Step Chains",
+                    body = "Link a follow-up reminder to start only after a previous task is marked Done. If someone skips a step, MemoCare pauses dependent steps safely—and lets them tap 'Run Anyway' if needed."
+                )
+
+                GuideConceptCard(
+                    icon = Icons.Rounded.MarkEmailRead,
+                    title = "3. Quiet Caregiver Email Alerts",
+                    body = "Add a family helper's email in Settings. If a reminder is skipped or goes unanswered, MemoCare quietly sends them a brief email with the time and reason—without interrupting the person taking medicine."
+                )
+
+                Text(
+                    text = "Try a Real-World Example",
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+
+                GuideExampleCard(
+                    title = "Thyroid Pill → Safe to Eat Breakfast",
+                    description = "Rings at Wake Up for the Thyroid Pill. Only after it's marked Done, MemoCare starts a 45-minute countdown before alerting 'Safe to Eat Breakfast'.",
+                    buttonLabel = "Add Thyroid Example",
+                    tag = "guide_add_thyroid",
+                    onAdd = {
+                        viewModel.installCarePack(
+                            ReminderRepository.SCENARIO_THYROID,
+                            "Thyroid Morning Chain"
+                        )
+                    }
+                )
+
+                GuideExampleCard(
+                    title = "Diabetic Meal & Insulin Routine",
+                    description = "Links Metformin 15 minutes before Breakfast, followed automatically by Insulin 30 minutes after Metformin is completed.",
+                    buttonLabel = "Add Diabetic Care Pack",
+                    tag = "guide_add_diabetic",
+                    onAdd = {
+                        viewModel.installCarePack(
+                            ReminderRepository.PACK_DIABETIC,
+                            "Diabetic Daily Care"
+                        )
+                    }
+                )
+
+                GuideExampleCard(
+                    title = "Evening Blood Pressure Check",
+                    description = "Reminds you 20 minutes after Dinner for the evening BP pill, then follows up 40 minutes later to record your blood pressure reading.",
+                    buttonLabel = "Add Blood Pressure Pack",
+                    tag = "guide_add_bp",
+                    onAdd = {
+                        viewModel.installCarePack(
+                            ReminderRepository.PACK_BP,
+                            "Blood Pressure Routine"
+                        )
+                    }
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    text = "Tip: Visit Settings → Alarm Reliability to make sure notifications, exact alarms, and battery settings are ready on this phone.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = care.subtleText,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+                Spacer(modifier = Modifier.height(24.dp))
             }
         }
     }
 }
 
 @Composable
-fun GuideFieldDecoderSection(
-    scaleFont: (Int) -> Float,
-    highContrastPref: Boolean,
-    bentoBorder: Color,
-    bentoPurple: Color,
-    bentoLightPurple: Color,
-    bentoDarkText: Color
+private fun GuideConceptCard(
+    icon: ImageVector,
+    title: String,
+    body: String
 ) {
-    val bentoGrayBg = if (highContrastPref) Color.White else Color(0xFFF3EDF7)
-    var expandedField by remember { mutableStateOf<Int?>(null) }
+    val care = LocalMemoCareColors.current
+    CareCard {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(26.dp)
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(body, style = MaterialTheme.typography.bodyMedium, color = care.subtleText)
+            }
+        }
+    }
+}
 
-    val fields = listOf(
-        Triple(
-            "Reminder Name / Routine Title",
-            "This identifies what medication, dose, or care activity list to execute.",
-            "Example: 'Metformin 500mg' or 'Check Blood Sugar Levels'"
-        ),
-        Triple(
-            "Category",
-            "Tags the task for filtered views. Categories include: Medical, Meal, Lifestyle, Social, and Kids.",
-            "Example: 'Medical' displays in dark purple; 'Meal' has standard plate food icons."
-        ),
-        Triple(
-            "Is this the starting step of a chain?",
-            "If set to YES, this is an independent task. If NO, it is a dependent task which waits on a parent step to be completed first.",
-            "Choose YES for base pill anchor doses. Choose NO to trigger a sequence."
-        ),
-        Triple(
-            "Select Prerequisite Parent Step",
-            "Only shown if Starting Step is set to NO. Allows you to choose which task must trigger first.",
-            "Example: Select 'Take Bio-insulin' so this step follows it."
-        ),
-        Triple(
-            "Anchor Event / Fixed Time",
-            "Defines the primary temporal reference point: Breakfast, Lunch, Dinner, Morning, Evening, or a Fixed absolute time (e.g. 14:00).",
-            "Meal anchors sync automatically with actual standard hours."
-        ),
-        Triple(
-            "Offset Minutes & Direction",
-            "Sets the delay relative to the Anchor or Parent: 'Before', 'After', or 'Fixed' (exact time).",
-            "Example: '30 Minutes' 'After' means the alarm sounds exactly 30 mins after parent is checked off."
-        )
-    )
-
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            text = "Form Parameter Decoder",
-            fontSize = scaleFont(15).sp,
-            fontWeight = FontWeight.Bold,
-            color = bentoDarkText
-        )
-        Text(
-            text = "Tap any field to understand exactly what values to input during setup:",
-            fontSize = scaleFont(11).sp,
-            color = Color.Gray
-        )
-
-        fields.forEachIndexed { index, field ->
-            val isExpanded = expandedField == index
-            Card(
+@Composable
+private fun GuideExampleCard(
+    title: String,
+    description: String,
+    buttonLabel: String,
+    tag: String,
+    onAdd: () -> Unit
+) {
+    val care = LocalMemoCareColors.current
+    CareCard {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(description, style = MaterialTheme.typography.bodyMedium, color = care.subtleText)
+            FilledTonalButton(
+                onClick = onAdd,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { expandedField = if (isExpanded) null else index },
-                colors = CardDefaults.cardColors(
-                    containerColor = if (isExpanded) bentoLightPurple.copy(alpha = 0.5f) else Color.White
-                ),
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, bentoBorder)
+                    .heightIn(min = 48.dp)
+                    .testTag(tag),
+                shape = RoundedCornerShape(12.dp)
             ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                contentDescription = null,
-                                tint = bentoPurple
-                            )
-                            Text(
-                                text = field.first,
-                                fontSize = scaleFont(12).sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.Black
-                            )
-                        }
-                    }
-
-                    if (isExpanded) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = field.second,
-                            fontSize = scaleFont(11).sp,
-                            color = Color.DarkGray,
-                            lineHeight = 15.sp
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(bentoGrayBg)
-                                .padding(8.dp)
-                        ) {
-                            Text(
-                                text = field.third,
-                                fontSize = scaleFont(10).sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = bentoPurple
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun GuideFaqSection(
-    scaleFont: (Int) -> Float,
-    highContrastPref: Boolean,
-    bentoBorder: Color,
-    bentoPurple: Color,
-    bentoLightPurple: Color
-) {
-    val faqs = listOf(
-        "How do pre-created templates work?" to "Templates allow one-tap generation of medical adherence routines. Selecting arecipient template (like Diabetic Morning Pack) automatically seeds several beautifully configured sequential links in your local database.",
-        "What happens if I miss the baseline step?" to "If you mark a parent step as SKIPPED, the children steps will notify you that the chain broke, allowing you to manually override, reset, or log them appropriately to preserve safety records.",
-        "Does the system require internet access?" to "No! MemoCare stores your healthcare schedules securely offline within Android's room database. Alarms fire locally via exact Broadcast Receivers and do not depend on external servers."
-    )
-
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(
-            text = "Frequently Asked Questions",
-            fontSize = scaleFont(15).sp,
-            fontWeight = FontWeight.Bold,
-            color = Color.Black
-        )
-
-        faqs.forEach { (q, a) ->
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, bentoBorder)
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "Q: $q",
-                        fontSize = scaleFont(12).sp,
-                        fontWeight = FontWeight.Bold,
-                        color = bentoPurple
-                    )
-                    Text(
-                        text = a,
-                        fontSize = scaleFont(11).sp,
-                        color = Color.DarkGray,
-                        lineHeight = 15.sp
-                    )
-                }
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(buttonLabel)
             }
         }
     }

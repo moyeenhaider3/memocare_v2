@@ -6,13 +6,19 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.util.Log
+import com.example.MainActivity
 import com.example.data.Reminder
-import java.util.*
+import java.util.Calendar
 
 object AlarmHelper {
     private const val TAG = "AlarmHelper"
 
-    fun scheduleReminderAlarm(context: Context, reminder: Reminder) {
+    fun scheduleReminderAlarm(
+        context: Context,
+        reminder: Reminder,
+        scheduleNextDay: Boolean = false,
+        forceTodayIfFuture: Boolean = false
+    ) {
         val timeString = reminder.scheduledTime ?: return
         if (!reminder.isActive) {
             cancelReminderAlarm(context, reminder.id)
@@ -25,21 +31,25 @@ object AlarmHelper {
             val hour = parts[0].toIntOrNull() ?: return
             val minute = parts[1].toIntOrNull() ?: return
 
+            val now = Calendar.getInstance()
             val calendar = Calendar.getInstance().apply {
                 set(Calendar.HOUR_OF_DAY, hour)
                 set(Calendar.MINUTE, minute)
                 set(Calendar.SECOND, 0)
                 set(Calendar.MILLISECOND, 0)
-                
-                // If the time has already passed today, schedule for tomorrow
-                if (before(Calendar.getInstance())) {
-                    add(Calendar.DATE, 1)
+            }
+
+            if (scheduleNextDay) {
+                calendar.add(Calendar.DATE, 1)
+            } else if (!calendar.after(now)) {
+                if (forceTodayIfFuture) {
+                    calendar.timeInMillis = System.currentTimeMillis() + 5_000L
+                } else {
+                    calendar.add(Calendar.DATE, 1)
                 }
             }
 
-            // Check if reminder is scheduled for this specific day of week
-            // (If not daily, we schedule anyway and the broadcast receiver can check, 
-            // or we can find the next day it's active. Let's find the next active day to be precise!)
+            // Advance to next allowed Calendar.DAY_OF_WEEK (1=Sun..7=Sat)
             var loops = 0
             while (!reminder.isActiveOnDay(calendar.get(Calendar.DAY_OF_WEEK)) && loops < 7) {
                 calendar.add(Calendar.DATE, 1)
@@ -54,13 +64,7 @@ object AlarmHelper {
                 putExtra("REMINDER_TYPE", reminder.type)
             }
 
-            // Flag immutable or mutable properly
-            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            } else {
-                PendingIntent.FLAG_UPDATE_CURRENT
-            }
-
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             val pendingIntent = PendingIntent.getBroadcast(
                 context,
                 reminder.id,
@@ -68,34 +72,40 @@ object AlarmHelper {
                 flags
             )
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                if (alarmManager.canScheduleExactAlarms()) {
-                    alarmManager.setExactAndAllowWhileIdle(
-                        AlarmManager.RTC_WAKEUP,
-                        calendar.timeInMillis,
-                        pendingIntent
-                    )
-                } else {
-                    alarmManager.setAndAllowWhileIdle(
-                        AlarmManager.RTC_WAKEUP,
-                        calendar.timeInMillis,
-                        pendingIntent
-                    )
-                }
+            val showIntent = PendingIntent.getActivity(
+                context,
+                reminder.id + 50_000,
+                Intent(context, MainActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                },
+                flags
+            )
+
+            val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                alarmManager.canScheduleExactAlarms()
+            } else {
+                true
+            }
+
+            if (canExact) {
+                // setAlarmClock wakes reliably even through strict Doze and shows next alarm in system UI
+                val clockInfo = AlarmManager.AlarmClockInfo(calendar.timeInMillis, showIntent)
+                alarmManager.setAlarmClock(clockInfo, pendingIntent)
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                alarmManager.setExactAndAllowWhileIdle(
+                alarmManager.setAndAllowWhileIdle(
                     AlarmManager.RTC_WAKEUP,
                     calendar.timeInMillis,
                     pendingIntent
                 )
             } else {
-                alarmManager.setExact(
+                alarmManager.set(
                     AlarmManager.RTC_WAKEUP,
                     calendar.timeInMillis,
                     pendingIntent
                 )
             }
-            Log.d(TAG, "Scheduled alarm for ${reminder.name} at ${calendar.time} (id: ${reminder.id})")
+
+            Log.d(TAG, "Scheduled alarm for '${reminder.name}' at ${calendar.time} (id=${reminder.id}, exact=$canExact)")
         } catch (e: Exception) {
             Log.e(TAG, "Error scheduling alarm for reminder ${reminder.id}", e)
         }
@@ -105,24 +115,16 @@ object AlarmHelper {
         try {
             val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
             val intent = Intent(context, AlarmReceiver::class.java)
-            
-            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
-            } else {
-                PendingIntent.FLAG_NO_CREATE
-            }
-
             val pendingIntent = PendingIntent.getBroadcast(
                 context,
                 reminderId,
                 intent,
-                flags
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
             )
-
             if (pendingIntent != null) {
                 alarmManager.cancel(pendingIntent)
                 pendingIntent.cancel()
-                Log.d(TAG, "Canceled alarm for reminder id: $reminderId")
+                Log.d(TAG, "Canceled alarm for reminder id=$reminderId")
             }
         } catch (e: Exception) {
             Log.e(TAG, "Error canceling alarm for $reminderId", e)

@@ -1,0 +1,476 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ─── Common Helpers ──────────────────────────────────────────────
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isValidInviteCode(code) {
+      return code is string && code.matches('^[A-Z2-9]{6}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function affectedKeys() {
+      return incoming().diff(existing()).affectedKeys();
+    }
+
+    function isRecentTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidMemberUids(circleId, members) {
+      return members is list
+        && members.size() >= 1
+        && members.size() <= 12
+        && circleId in members;
+    }
+
+    function isValidHour(h) {
+      return h is int && h >= 0 && h <= 23;
+    }
+
+    function isValidMinute(m) {
+      return m is int && m >= 0 && m <= 59;
+    }
+
+    function parentCircle(circleId) {
+      return get(/databases/$(database)/documents/care_circles/$(circleId)).data;
+    }
+
+    function isCircleMemberViaParent(circleId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/care_circles/$(circleId))
+        && request.auth.uid in parentCircle(circleId).memberUids;
+    }
+
+    function isOwnerMemberBackfill(circleId) {
+      return isOwner(circleId)
+        && affectedKeys().hasOnly(['memberUids'])
+        && isValidMemberUids(circleId, incoming().memberUids);
+    }
+
+    // ─── /users/{userId} ─────────────────────────────────────────────
+    function isValidUserPayload(userId) {
+      let data = incoming();
+      return data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'photoUrl', 'role',
+          'activeCircleId', 'phoneNumber', 'backgroundAlertsEnabled',
+          'createdAt', 'updatedAt'
+        ])
+        && data.uid == userId
+        && data.displayName is string && data.displayName.size() <= 100
+        && (!('email' in data) || (data.email is string && data.email.size() <= 160))
+        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500))
+        && data.role in ['patient', 'caregiver', 'unset']
+        && (!('activeCircleId' in data) || (data.activeCircleId is string && data.activeCircleId.size() <= 128))
+        && (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 32))
+        && (!('backgroundAlertsEnabled' in data) || data.backgroundAlertsEnabled is bool)
+        && isRecentTimestamp(data.createdAt)
+        && isRecentTimestamp(data.updatedAt);
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserPayload(userId);
+      allow update: if isOwner(userId)
+        && isValidUserPayload(userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isOwner(userId);
+    }
+
+    // ─── /circle_invites/{inviteCode} ────────────────────────────────
+    function isValidInviteCreate(inviteCode) {
+      let data = incoming();
+      return data.keys().hasOnly(['code', 'circleId', 'patientUid', 'patientName', 'active', 'createdAt'])
+        && data.code == inviteCode
+        && data.circleId == request.auth.uid
+        && data.patientUid == request.auth.uid
+        && data.patientName is string && data.patientName.size() >= 1 && data.patientName.size() <= 100
+        && data.active is bool
+        && isRecentTimestamp(data.createdAt);
+    }
+
+    function isValidInviteUpdate(inviteCode) {
+      let data = incoming();
+      return affectedKeys().hasOnly(['active', 'patientName'])
+        && data.code == inviteCode
+        && data.patientUid == existing().patientUid
+        && data.circleId == existing().circleId
+        && data.createdAt == existing().createdAt
+        && data.active is bool
+        && data.patientName is string && data.patientName.size() >= 1 && data.patientName.size() <= 100;
+    }
+
+    match /circle_invites/{inviteCode} {
+      allow get: if isSignedIn() && isValidInviteCode(inviteCode);
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isValidInviteCode(inviteCode)
+        && isValidInviteCreate(inviteCode);
+      allow update: if isSignedIn()
+        && existing().patientUid == request.auth.uid
+        && isValidInviteUpdate(inviteCode);
+      allow delete: if isSignedIn() && existing().patientUid == request.auth.uid;
+    }
+
+    // ─── /care_circles/{circleId} ────────────────────────────────────
+    function isValidCirclePayload(circleId) {
+      let data = incoming();
+      return data.keys().hasOnly([
+          'patientUid', 'patientName', 'patientPhone', 'inviteCode',
+          'memberUids', 'caregiverUids', 'caregiverNames',
+          'remindersPaused',
+          'breakfastHour', 'breakfastMinute',
+          'lunchHour', 'lunchMinute',
+          'dinnerHour', 'dinnerMinute',
+          'lastActiveAt', 'createdAt', 'updatedAt'
+        ])
+        && data.patientUid == circleId
+        && data.patientName is string && data.patientName.size() >= 1 && data.patientName.size() <= 100
+        && (!('patientPhone' in data) || (data.patientPhone is string && data.patientPhone.size() <= 32))
+        && isValidInviteCode(data.inviteCode)
+        && isValidMemberUids(circleId, data.memberUids)
+        && data.caregiverUids is list && data.caregiverUids.size() <= 10
+        && data.caregiverNames is map && data.caregiverNames.size() <= 10
+        && data.remindersPaused is bool
+        && isValidHour(data.breakfastHour) && isValidMinute(data.breakfastMinute)
+        && isValidHour(data.lunchHour) && isValidMinute(data.lunchMinute)
+        && isValidHour(data.dinnerHour) && isValidMinute(data.dinnerMinute)
+        && isRecentTimestamp(data.lastActiveAt)
+        && isRecentTimestamp(data.createdAt)
+        && isRecentTimestamp(data.updatedAt);
+    }
+
+    function isPatientCircleUpdate(circleId) {
+      return isOwner(circleId)
+        && existing().patientUid == request.auth.uid
+        && isValidCirclePayload(circleId)
+        && incoming().patientUid == existing().patientUid
+        && incoming().createdAt == existing().createdAt;
+    }
+
+    function isCaregiverCircleSettingsUpdate(circleId) {
+      return request.auth.uid in existing().caregiverUids
+        && affectedKeys().hasOnly([
+          'remindersPaused',
+          'breakfastHour', 'breakfastMinute',
+          'lunchHour', 'lunchMinute',
+          'dinnerHour', 'dinnerMinute',
+          'updatedAt'
+        ])
+        && incoming().remindersPaused is bool
+        && isValidHour(incoming().breakfastHour) && isValidMinute(incoming().breakfastMinute)
+        && isValidHour(incoming().lunchHour) && isValidMinute(incoming().lunchMinute)
+        && isValidHour(incoming().dinnerHour) && isValidMinute(incoming().dinnerMinute)
+        && isRecentTimestamp(incoming().updatedAt);
+    }
+
+    function isCaregiverJoinCircle(circleId) {
+      let invitePath = /databases/$(database)/documents/circle_invites/$(existing().inviteCode);
+      return !(request.auth.uid in existing().memberUids)
+        && request.auth.uid != existing().patientUid
+        && exists(invitePath)
+        && get(invitePath).data.circleId == circleId
+        && get(invitePath).data.active == true
+        && affectedKeys().hasOnly(['memberUids', 'caregiverUids', 'caregiverNames', 'updatedAt'])
+        && incoming().memberUids is list
+        && incoming().memberUids.size() == existing().memberUids.size() + 1
+        && incoming().memberUids.size() <= 12
+        && incoming().memberUids.hasAll(existing().memberUids)
+        && request.auth.uid in incoming().memberUids
+        && incoming().caregiverUids is list
+        && incoming().caregiverUids.size() == existing().caregiverUids.size() + 1
+        && incoming().caregiverUids.size() <= 10
+        && incoming().caregiverUids.hasAll(existing().caregiverUids)
+        && request.auth.uid in incoming().caregiverUids
+        && incoming().caregiverNames is map
+        && incoming().caregiverNames.size() <= 10
+        && incoming().caregiverNames[request.auth.uid] is string
+        && incoming().caregiverNames[request.auth.uid].size() >= 1
+        && incoming().caregiverNames[request.auth.uid].size() <= 100
+        && isRecentTimestamp(incoming().updatedAt);
+    }
+
+    function isCaregiverLeaveCircle(circleId) {
+      return request.auth.uid in existing().caregiverUids
+        && affectedKeys().hasOnly(['memberUids', 'caregiverUids', 'caregiverNames', 'updatedAt'])
+        && incoming().memberUids is list
+        && incoming().memberUids.size() == existing().memberUids.size() - 1
+        && existing().memberUids.hasAll(incoming().memberUids)
+        && !(request.auth.uid in incoming().memberUids)
+        && existing().patientUid in incoming().memberUids
+        && incoming().caregiverUids is list
+        && incoming().caregiverUids.size() == existing().caregiverUids.size() - 1
+        && existing().caregiverUids.hasAll(incoming().caregiverUids)
+        && !(request.auth.uid in incoming().caregiverUids)
+        && incoming().caregiverNames is map
+        && incoming().caregiverNames.size() <= 10
+        && isRecentTimestamp(incoming().updatedAt);
+    }
+
+    match /care_circles/{circleId} {
+      allow get: if isSignedIn() && request.auth.uid in existing().memberUids;
+      allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+      allow create: if isOwner(circleId)
+        && isValidId(circleId)
+        && isValidCirclePayload(circleId)
+        && incoming().memberUids.size() == 1
+        && incoming().caregiverUids.size() == 0;
+      allow update: if isSignedIn() && (
+        isPatientCircleUpdate(circleId)
+        || isCaregiverCircleSettingsUpdate(circleId)
+        || isCaregiverJoinCircle(circleId)
+        || isCaregiverLeaveCircle(circleId)
+      );
+      allow delete: if isOwner(circleId);
+
+      // ─── /care_circles/{circleId}/sync/live ────────────────────────
+      function isValidLiveSync(cId) {
+        let data = incoming();
+        return data.keys().hasOnly([
+            'circleId', 'patientUid', 'patientName', 'todayDateYmd',
+            'totalActiveCount', 'doneTodayCount', 'skippedTodayCount', 'missedTodayCount',
+            'adherencePercent', 'remindersPaused',
+            'nextReminderTitle', 'nextReminderTimeLabel',
+            'summaryItems', 'updatedAt'
+          ])
+          && data.circleId == cId
+          && data.patientUid == cId
+          && data.patientName is string && data.patientName.size() <= 100
+          && data.todayDateYmd is string && data.todayDateYmd.size() <= 16
+          && data.totalActiveCount is int && data.totalActiveCount >= 0 && data.totalActiveCount <= 200
+          && data.doneTodayCount is int && data.doneTodayCount >= 0 && data.doneTodayCount <= 200
+          && data.skippedTodayCount is int && data.skippedTodayCount >= 0 && data.skippedTodayCount <= 200
+          && data.missedTodayCount is int && data.missedTodayCount >= 0 && data.missedTodayCount <= 200
+          && data.adherencePercent is int && data.adherencePercent >= 0 && data.adherencePercent <= 100
+          && data.remindersPaused is bool
+          && data.nextReminderTitle is string && data.nextReminderTitle.size() <= 120
+          && data.nextReminderTimeLabel is string && data.nextReminderTimeLabel.size() <= 40
+          && data.summaryItems is list && data.summaryItems.size() <= 60
+          && isRecentTimestamp(data.updatedAt);
+      }
+
+      match /sync/{docId} {
+        allow get: if docId == 'live' && isCircleMemberViaParent(circleId);
+        allow list: if false;
+        allow create, update: if docId == 'live'
+          && isOwner(circleId)
+          && isValidLiveSync(circleId);
+        allow delete: if isOwner(circleId);
+      }
+
+      // ─── /care_circles/{circleId}/reminders/{syncId} ───────────────
+      function isValidReminderFields(cId, sId) {
+        let data = incoming();
+        return data.keys().hasOnly([
+            'syncId', 'circleId', 'memberUids',
+            'title', 'category', 'anchor', 'active', 'deleted',
+            'anchorType', 'anchorTime', 'parentSyncId',
+            'delayMinutes', 'escalationMinutes', 'dosageOrNote',
+            'lastAction', 'lastActionTime', 'lastActionDateYmd',
+            'scheduleUpdatedAt', 'updatedByUid', 'updatedByName', 'updatedByRole',
+            'createdAt', 'updatedAt'
+          ])
+          && data.syncId == sId
+          && data.circleId == cId
+          && isValidMemberUids(cId, data.memberUids)
+          && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+          && data.category is string && data.category.size() >= 1 && data.category.size() <= 40
+          && data.anchor is bool
+          && data.active is bool
+          && data.deleted is bool
+          && data.anchorType is string && data.anchorType.size() <= 32
+          && data.anchorTime is string && data.anchorTime.size() <= 16
+          && data.parentSyncId is string && data.parentSyncId.size() <= 128
+          && data.delayMinutes is int && data.delayMinutes >= 0 && data.delayMinutes <= 1440
+          && data.escalationMinutes is int && data.escalationMinutes >= 1 && data.escalationMinutes <= 180
+          && data.dosageOrNote is string && data.dosageOrNote.size() <= 240
+          && data.lastAction in ['', 'DONE', 'SNOOZED', 'SKIPPED', 'MISSED']
+          && data.lastActionTime is int && data.lastActionTime >= 0
+          && data.lastActionDateYmd is string && data.lastActionDateYmd.size() <= 16
+          && data.scheduleUpdatedAt is int && data.scheduleUpdatedAt >= 0
+          && data.updatedByUid == request.auth.uid
+          && data.updatedByName is string && data.updatedByName.size() <= 100
+          && data.updatedByRole in ['patient', 'caregiver']
+          && isRecentTimestamp(data.createdAt)
+          && isRecentTimestamp(data.updatedAt);
+      }
+
+      function isCaregiverReminderScheduleUpdate() {
+        return affectedKeys().hasOnly([
+            'title', 'category', 'anchor', 'active', 'deleted',
+            'anchorType', 'anchorTime', 'parentSyncId',
+            'delayMinutes', 'escalationMinutes', 'dosageOrNote',
+            'scheduleUpdatedAt', 'updatedByUid', 'updatedByName', 'updatedByRole',
+            'updatedAt'
+          ])
+          && incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 120
+          && incoming().category is string && incoming().category.size() >= 1 && incoming().category.size() <= 40
+          && incoming().anchor is bool
+          && incoming().active is bool
+          && incoming().deleted is bool
+          && incoming().anchorType is string && incoming().anchorType.size() <= 32
+          && incoming().anchorTime is string && incoming().anchorTime.size() <= 16
+          && incoming().parentSyncId is string && incoming().parentSyncId.size() <= 128
+          && incoming().delayMinutes is int && incoming().delayMinutes >= 0 && incoming().delayMinutes <= 1440
+          && incoming().escalationMinutes is int && incoming().escalationMinutes >= 1 && incoming().escalationMinutes <= 180
+          && incoming().dosageOrNote is string && incoming().dosageOrNote.size() <= 240
+          && incoming().scheduleUpdatedAt is int && incoming().scheduleUpdatedAt >= 0
+          && incoming().updatedByUid == request.auth.uid
+          && incoming().updatedByName is string && incoming().updatedByName.size() <= 100
+          && incoming().updatedByRole == 'caregiver'
+          && isRecentTimestamp(incoming().updatedAt);
+      }
+
+      match /reminders/{syncId} {
+        allow get: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow create: if isValidId(syncId)
+          && isCircleMemberViaParent(circleId)
+          && request.auth.uid in incoming().memberUids
+          && isValidReminderFields(circleId, syncId);
+        allow update: if isCircleMemberViaParent(circleId) && (
+          isOwnerMemberBackfill(circleId)
+          || (isOwner(circleId)
+              && isValidReminderFields(circleId, syncId)
+              && incoming().createdAt == existing().createdAt)
+          || (request.auth.uid in parentCircle(circleId).caregiverUids
+              && isCaregiverReminderScheduleUpdate())
+        );
+        allow delete: if isCircleMemberViaParent(circleId);
+      }
+
+      // ─── /care_circles/{circleId}/logs/{logId} ─────────────────────
+      function isValidLogCreate(cId) {
+        let data = incoming();
+        return data.keys().hasOnly([
+            'circleId', 'memberUids', 'reminderSyncId', 'reminderTitle',
+            'category', 'action', 'skipReason',
+            'actionedAtMillis', 'scheduledAtMillis', 'createdAt'
+          ])
+          && data.circleId == cId
+          && isValidMemberUids(cId, data.memberUids)
+          && data.reminderSyncId is string && data.reminderSyncId.size() <= 128
+          && data.reminderTitle is string && data.reminderTitle.size() >= 1 && data.reminderTitle.size() <= 120
+          && data.category is string && data.category.size() >= 1 && data.category.size() <= 40
+          && data.action in ['DONE', 'SNOOZED', 'SKIPPED', 'MISSED']
+          && data.skipReason is string && data.skipReason.size() <= 200
+          && data.actionedAtMillis is int && data.actionedAtMillis >= 0
+          && data.scheduledAtMillis is int && data.scheduledAtMillis >= 0
+          && isRecentTimestamp(data.createdAt);
+      }
+
+      match /logs/{logId} {
+        allow get: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow create: if isOwner(circleId) && isValidId(logId) && isValidLogCreate(circleId);
+        allow update: if isOwnerMemberBackfill(circleId);
+        allow delete: if isOwner(circleId);
+      }
+
+      // ─── /care_circles/{circleId}/alerts/{alertId} ─────────────────
+      function isValidAlertCreate(cId) {
+        let data = incoming();
+        return data.keys().hasOnly([
+            'circleId', 'memberUids', 'reminderSyncId', 'reminderTitle',
+            'category', 'alertType', 'skipReason', 'patientName',
+            'acknowledged', 'acknowledgedByUid', 'acknowledgedByName',
+            'acknowledgedAtMillis', 'occurredAtMillis', 'createdAt'
+          ])
+          && data.circleId == cId
+          && isValidMemberUids(cId, data.memberUids)
+          && data.reminderSyncId is string && data.reminderSyncId.size() <= 128
+          && data.reminderTitle is string && data.reminderTitle.size() >= 1 && data.reminderTitle.size() <= 120
+          && data.category is string && data.category.size() >= 1 && data.category.size() <= 40
+          && data.alertType in ['SKIPPED', 'MISSED']
+          && data.skipReason is string && data.skipReason.size() <= 200
+          && data.patientName is string && data.patientName.size() <= 100
+          && data.acknowledged == false
+          && data.acknowledgedByUid == ''
+          && data.acknowledgedByName == ''
+          && data.acknowledgedAtMillis == 0
+          && data.occurredAtMillis is int && data.occurredAtMillis >= 0
+          && isRecentTimestamp(data.createdAt);
+      }
+
+      function isAlertAcknowledge() {
+        return isSignedIn()
+          && request.auth.uid in existing().memberUids
+          && affectedKeys().hasOnly(['acknowledged', 'acknowledgedByUid', 'acknowledgedByName', 'acknowledgedAtMillis'])
+          && incoming().acknowledged is bool
+          && incoming().acknowledgedByUid == request.auth.uid
+          && incoming().acknowledgedByName is string && incoming().acknowledgedByName.size() <= 100
+          && incoming().acknowledgedAtMillis is int && incoming().acknowledgedAtMillis >= 0;
+      }
+
+      match /alerts/{alertId} {
+        allow get: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow create: if isOwner(circleId) && isValidId(alertId) && isValidAlertCreate(circleId);
+        allow update: if isAlertAcknowledge() || isOwnerMemberBackfill(circleId);
+        allow delete: if isOwner(circleId);
+      }
+
+      // ─── /care_circles/{circleId}/notes/{noteId} ───────────────────
+      function isValidNoteCreate(cId) {
+        let data = incoming();
+        return data.keys().hasOnly([
+            'circleId', 'memberUids', 'senderUid', 'senderName',
+            'message', 'dismissed', 'sentAtMillis', 'createdAt'
+          ])
+          && data.circleId == cId
+          && isValidMemberUids(cId, data.memberUids)
+          && request.auth.uid in data.memberUids
+          && data.senderUid == request.auth.uid
+          && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 100
+          && data.message is string && data.message.size() >= 1 && data.message.size() <= 280
+          && data.dismissed == false
+          && data.sentAtMillis is int && data.sentAtMillis >= 0
+          && isRecentTimestamp(data.createdAt);
+      }
+
+      match /notes/{noteId} {
+        allow get: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow create: if isValidId(noteId)
+          && isCircleMemberViaParent(circleId)
+          && isValidNoteCreate(circleId);
+        allow update: if (isOwner(circleId)
+            && affectedKeys().hasOnly(['dismissed'])
+            && incoming().dismissed is bool)
+          || isOwnerMemberBackfill(circleId);
+        allow delete: if isSignedIn()
+          && (isOwner(circleId) || existing().senderUid == request.auth.uid);
+      }
+    }
+  }
+}

@@ -1,370 +1,350 @@
 package com.example.ui
 
-import androidx.compose.animation.*
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.example.data.AppDatabase
-import com.example.data.ReminderRepository
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
+import com.example.ui.components.CareCard
+import com.example.ui.theme.LocalMemoCareColors
+import com.example.ui.theme.MemoCareThemeMode
+import com.example.util.TimeFormatters
 
 @Composable
 fun OnboardingScreen(
-    onFinished: () -> Unit,
-    textSizePref: String,
-    onTextSizeChange: (String) -> Unit,
-    highContrastPref: Boolean,
-    onHighContrastChange: (Boolean) -> Unit
+    viewModel: CareViewModel,
+    onComplete: () -> Unit
 ) {
     val context = LocalContext.current
-    val db = remember { AppDatabase.getDatabase(context) }
-    val repo = remember { ReminderRepository(db.reminderDao(), context) }
+    val prefs by viewModel.prefsState.collectAsStateWithLifecycle()
+    val patientCircle by viewModel.patientCircle.collectAsStateWithLifecycle()
+    val care = LocalMemoCareColors.current
 
-    var currentSlide by remember { mutableStateOf(1) }
-    
-    // User Pref states
-    var nameInput by remember { mutableStateOf("Abdul") }
-    var caregiverName by remember { mutableStateOf("Son") }
-    var caregiverWhatsBy by remember { mutableStateOf("+919876543210") }
+    var step by remember { mutableIntStateOf(0) } // 0 = Welcome, 1 = Care Circle, 2 = Comfort & Meals
+    var userName by remember(prefs.userName) { mutableStateOf(prefs.userName) }
+    var userPhone by remember(prefs.userPhone) { mutableStateOf(prefs.userPhone) }
 
-    val primaryColor = if (highContrastPref) Color.Black else Color(0xFF6750A4)
-    val accentColor = if (highContrastPref) Color.Black else Color(0xFF6750A4)
-
-    val bentoTextColors = OutlinedTextFieldDefaults.colors(
-        focusedTextColor = if (highContrastPref) Color.Black else Color(0xFF1E293B),
-        unfocusedTextColor = if (highContrastPref) Color.Black else Color(0xFF1E293B),
-        focusedLabelColor = if (highContrastPref) Color.Black else primaryColor,
-        unfocusedLabelColor = Color.Gray,
-        focusedBorderColor = if (highContrastPref) Color.Black else primaryColor,
-        unfocusedBorderColor = if (highContrastPref) Color.Gray else Color(0xFFE6E0E9),
-        cursorColor = primaryColor,
-        focusedContainerColor = Color.White,
-        unfocusedContainerColor = Color.White
-    )
-
-    fun scaleFont(baseSp: Int): Float {
-        return when (textSizePref) {
-            "Large" -> baseSp * 1.25f
-            "Extra Large" -> baseSp * 1.50f
-            else -> baseSp * 1.0f
-        }
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(if (highContrastPref) Color.White else Color(0xFFFDF8F6))
-            .safeDrawingPadding()
-            .padding(24.dp)
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.SpaceBetween,
-            horizontalAlignment = Alignment.CenterHorizontally
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter
         ) {
-            // Top App Logo
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(top = 16.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.HealthAndSafety,
-                    contentDescription = null,
-                    tint = accentColor,
-                    modifier = Modifier.size(28.dp)
-                )
-                Text(
-                    text = "MemoCare",
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Black,
-                    color = primaryColor
-                )
-            }
-
-            // Carousel Slide Card
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(vertical = 24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                AnimatedContent(
-                    targetState = currentSlide,
-                    transitionSpec = {
-                        slideInHorizontally { width -> width } + fadeIn() togetherWith
-                                slideOutHorizontally { width -> -width } + fadeOut()
-                    },
-                    label = "slide_transition"
-                ) { slide ->
-                    when (slide) {
-                        1 -> OnboardingSlideInfo(
-                            title = "Smart Reminders\nMade Simple",
-                            description = "Unlike normal chaotic alarm apps, MemoCare connects your health tasks directly to events like checking in or having breakfast.",
-                            icon = Icons.Default.Hub,
-                            scaleFont = ::scaleFont,
-                            primaryColor = primaryColor,
-                            accentColor = accentColor
-                        )
-                        2 -> OnboardingSlideInfo(
-                            title = "Step-By-Step Task Alarms",
-                            description = "Set up your medication or daily tasks in a specific order. Once you mark a task as DONE, your next reminder is scheduled automatically.",
-                            icon = Icons.Default.Link,
-                            scaleFont = ::scaleFont,
-                            primaryColor = primaryColor,
-                            accentColor = accentColor
-                        )
-                        3 -> Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .verticalScroll(rememberScrollState())
-                        ) {
-                            Text(
-                                "Choose Reading Size",
-                                fontSize = scaleFont(22).sp,
-                                fontWeight = FontWeight.Bold,
-                                color = primaryColor,
-                                textAlign = TextAlign.Center
-                            )
-                            Text(
-                                "MemoCare has easy-to-read big text so it is simple to find what you need.",
-                                fontSize = scaleFont(14).sp,
-                                color = Color.Gray,
-                                textAlign = TextAlign.Center
-                            )
-
-                            Spacer(modifier = Modifier.height(12.dp))
-
-                            // Text Size Buttons vertically stacked to prevent breaking/wrapping into two lines
-                            Text("How large should text be?", fontSize = scaleFont(15).sp, fontWeight = FontWeight.Bold, color = primaryColor)
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                listOf("Medium", "Large", "Extra Large").forEach { size ->
-                                    val isSel = textSizePref == size
-                                    val labelText = when (size) {
-                                        "Medium" -> "Normal Size (Standard)"
-                                        "Large" -> "Large Size (Bigger Text)"
-                                        "Extra Large" -> "Huge Size (Maximum Visibility)"
-                                        else -> size
-                                    }
-                                    Button(
-                                        onClick = { onTextSizeChange(size) },
-                                        modifier = Modifier.fillMaxWidth().height(46.dp),
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = if (isSel) accentColor else Color.LightGray.copy(alpha = 0.5f)
-                                        ),
-                                        shape = RoundedCornerShape(8.dp)
-                                    ) {
-                                        Text(
-                                            text = labelText,
-                                            fontSize = 12.sp,
-                                            color = if (isSel) Color.White else Color.Black,
-                                            maxLines = 1,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(12.dp))
-
-                            // High Contrast switch
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("High Contrast Black Text", fontSize = scaleFont(14).sp, fontWeight = FontWeight.Bold, color = primaryColor)
-                                Switch(
-                                    checked = highContrastPref,
-                                    onCheckedChange = onHighContrastChange
-                                )
-                            }
-                        }
-                        4 -> Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .verticalScroll(rememberScrollState())
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Sms,
-                                contentDescription = null,
-                                tint = accentColor,
-                                modifier = Modifier.size(56.dp)
-                              )
-                            Text(
-                                "Add a Family Helper",
-                                fontSize = scaleFont(20).sp,
-                                fontWeight = FontWeight.Bold,
-                                color = primaryColor,
-                                textAlign = TextAlign.Center
-                            )
-                            Text(
-                                "If you ever skip a medicine, MemoCare will help prepare a quick WhatsApp update to let your helper know.",
-                                fontSize = scaleFont(14).sp,
-                                color = Color.Gray,
-                                textAlign = TextAlign.Center
-                            )
-
-                            OutlinedTextField(
-                                value = nameInput,
-                                onValueChange = { nameInput = it },
-                                label = { Text("My First Name") },
-                                colors = bentoTextColors,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-
-                            OutlinedTextField(
-                                value = caregiverName,
-                                onValueChange = { caregiverName = it },
-                                label = { Text("Helper's Name (e.g. Son, Daughter)") },
-                                colors = bentoTextColors,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-
-                            OutlinedTextField(
-                                value = caregiverWhatsBy,
-                                onValueChange = { caregiverWhatsBy = it },
-                                label = { Text("Helper's WhatsApp Mobile Number") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                                colors = bentoTextColors,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-
-                            Text(
-                                "Your numbers stay 100% private on your own phone. We never send updates without you tapping send.",
-                                fontSize = scaleFont(12).sp,
-                                color = Color.Gray,
-                                modifier = Modifier.padding(horizontal = 4.dp),
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                        5 -> Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .verticalScroll(rememberScrollState())
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.CheckCircle,
-                                contentDescription = null,
-                                tint = Color(0xFF27AE60),
-                                modifier = Modifier.size(80.dp)
-                            )
-                            Text(
-                                "All Hooked Up!",
-                                fontSize = scaleFont(24).sp,
-                                fontWeight = FontWeight.Bold,
-                                color = primaryColor,
-                                textAlign = TextAlign.Center
-                            )
-                            Text(
-                                "MemoCare is configured and ready. We have prepared quick smart templates for you on the dashboard.",
-                                fontSize = scaleFont(15).sp,
-                                color = Color.Gray,
-                                textAlign = TextAlign.Center,
-                                lineHeight = 22.sp
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Bottom Nav Button Stack
             Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 580.dp)
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.SpaceBetween
             ) {
-                // Carousel bullet indicators
-                Row(
-                    modifier = Modifier.padding(bottom = 24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    repeat(5) { i ->
-                        Box(
-                            modifier = Modifier
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (currentSlide == i + 1) accentColor else Color.LightGray
-                                )
-                        )
-                    }
-                }
-
+                // Step Dots
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (currentSlide > 1) {
-                        TextButton(onClick = { currentSlide-- }) {
-                            Text("BACK", color = accentColor, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        repeat(3) { idx ->
+                            Box(
+                                modifier = Modifier
+                                    .height(8.dp)
+                                    .width(if (idx == step) 28.dp else 10.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (idx <= step) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.surfaceVariant
+                                    )
+                            )
                         }
-                    } else {
-                        Spacer(modifier = Modifier.width(60.dp))
                     }
 
-                    if (currentSlide < 5) {
-                        Button(
-                            onClick = { currentSlide++ },
-                            colors = ButtonDefaults.buttonColors(containerColor = accentColor),
-                            shape = RoundedCornerShape(100.dp)
-                        ) {
-                            Text("CONTINUE", color = Color.White)
+                    TextButton(
+                        onClick = {
+                            viewModel.completeOnboarding()
+                            onComplete()
+                        },
+                        modifier = Modifier.testTag("onboarding_skip_all")
+                    ) {
+                        Text("Skip")
+                    }
+                }
+
+                // Main Step Content
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    when (step) {
+                        0 -> {
+                            Surface(
+                                modifier = Modifier.size(80.dp),
+                                shape = RoundedCornerShape(22.dp),
+                                shadowElevation = 4.dp
+                            ) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.memocare_app_icon),
+                                    contentDescription = "MemoCare Logo",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                            Text(
+                                text = "Welcome to MemoCare",
+                                style = MaterialTheme.typography.displaySmall,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                            Text(
+                                text = "A calm, clear medication & daily routine companion designed for older adults and family caregivers together.",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = care.subtleText
+                            )
+                            CareCard {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    OnboardingBullet(
+                                        Icons.Rounded.RecordVoiceOver,
+                                        "Clear full-screen spoken reminders"
+                                    )
+                                    OnboardingBullet(
+                                        Icons.Rounded.Link,
+                                        "Smart chains around real meal times"
+                                    )
+                                    OnboardingBullet(
+                                        Icons.Rounded.Diversity1,
+                                        "Live Care Circle dashboard for family caregivers"
+                                    )
+                                }
+                            }
                         }
-                    } else {
-                        Button(
-                            onClick = {
-                                // Save profile preferences
-                                repo.editPrefs {
-                                    putString("user_name", nameInput)
-                                    putString("caregiver_name", caregiverName)
-                                    putString("caregiver_whatsapp", caregiverWhatsBy)
-                                    putBoolean("onboarding_complete", true)
-                                    apply()
+
+                        1 -> {
+                            Text(
+                                text = "Your Care Circle Profile",
+                                style = MaterialTheme.typography.headlineMedium
+                            )
+                            Text(
+                                text = "Optional — share your 6-character code with a family member anytime.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = care.subtleText
+                            )
+                            OutlinedTextField(
+                                value = userName,
+                                onValueChange = { userName = it },
+                                label = { Text("Who is using MemoCare?") },
+                                placeholder = { Text("e.g., Dad or Grandma Meera") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("onboarding_user_name")
+                            )
+                            OutlinedTextField(
+                                value = userPhone,
+                                onValueChange = { userPhone = it.take(32) },
+                                label = { Text("Your Phone Number (optional, for 1-tap family call)") },
+                                placeholder = { Text("+1 555 123 4567") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("onboarding_user_phone")
+                            )
+                            val code = patientCircle?.inviteCode.orEmpty()
+                            if (code.isNotBlank()) {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(16.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = "YOUR CARE CIRCLE CODE",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = code,
+                                            style = MaterialTheme.typography.headlineMedium,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = "Find & share this code anytime in Settings.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                    }
                                 }
-                                CoroutineScope(Dispatchers.IO).launch {
-                                    repo.recalculateAllScheduledTimes()
+                            }
+                        }
+
+                        2 -> {
+                            Text(
+                                text = "Comfort & Meal Times",
+                                style = MaterialTheme.typography.headlineMedium
+                            )
+                            Text(
+                                text = "Choose comfortable reading settings and your usual meal times.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = care.subtleText
+                            )
+
+                            Text("Appearance", style = MaterialTheme.typography.titleSmall)
+                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                MemoCareThemeMode.entries.forEachIndexed { idx, mode ->
+                                    SegmentedButton(
+                                        selected = prefs.themeMode == mode,
+                                        onClick = { viewModel.updateThemeMode(mode) },
+                                        shape = SegmentedButtonDefaults.itemShape(idx, MemoCareThemeMode.entries.size),
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    ) {
+                                        Text(
+                                            when (mode) {
+                                                MemoCareThemeMode.WARM_LIGHT -> "Light"
+                                                MemoCareThemeMode.WARM_NIGHT -> "Night"
+                                                MemoCareThemeMode.HIGH_CONTRAST -> "Contrast"
+                                            }
+                                        )
+                                    }
                                 }
-                                onFinished()
+                            }
+
+                            Text("Text Size", style = MaterialTheme.typography.titleSmall)
+                            val sizes = listOf("Medium" to "Medium", "Large" to "Large", "Extra Large" to "XL")
+                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                sizes.forEachIndexed { idx, (prefVal, label) ->
+                                    SegmentedButton(
+                                        selected = prefs.textSize == prefVal,
+                                        onClick = { viewModel.updateTextSize(prefVal) },
+                                        shape = SegmentedButtonDefaults.itemShape(idx, sizes.size),
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    ) {
+                                        Text(label)
+                                    }
+                                }
+                            }
+
+                            Text("Usual Meal Times", style = MaterialTheme.typography.titleSmall)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                MealChipButton(
+                                    label = "Breakfast",
+                                    time24 = prefs.mealBreakfast,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        TimeFormatters.showTimePicker(context, prefs.mealBreakfast) {
+                                            viewModel.updateMealTime("meal_breakfast", it)
+                                        }
+                                    }
+                                )
+                                MealChipButton(
+                                    label = "Lunch",
+                                    time24 = prefs.mealLunch,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        TimeFormatters.showTimePicker(context, prefs.mealLunch) {
+                                            viewModel.updateMealTime("meal_lunch", it)
+                                        }
+                                    }
+                                )
+                                MealChipButton(
+                                    label = "Dinner",
+                                    time24 = prefs.mealDinner,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        TimeFormatters.showTimePicker(context, prefs.mealDinner) {
+                                            viewModel.updateMealTime("meal_dinner", it)
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Bottom Action Row
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (step > 0) {
+                        OutlinedButton(
+                            onClick = { step-- },
+                            modifier = Modifier
+                                .heightIn(min = 54.dp)
+                                .testTag("onboarding_back_button"),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text("Back")
+                        }
+                    }
+
+                    Button(
+                        onClick = {
+                            when (step) {
+                                0 -> step = 1
+                                1 -> {
+                                    viewModel.updatePatientCareProfile(
+                                        userName = userName,
+                                        userPhone = userPhone
+                                    )
+                                    step = 2
+                                }
+                                else -> {
+                                    viewModel.completeOnboarding()
+                                    onComplete()
+                                }
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 54.dp)
+                            .testTag("onboarding_next_button"),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text(
+                            text = when (step) {
+                                0 -> "Get Started"
+                                1 -> "Continue"
+                                else -> "Start Using MemoCare"
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF27AE60)),
-                            shape = RoundedCornerShape(100.dp)
-                        ) {
-                            Text("LET'S SECURE MY CARE", color = Color.White)
-                        }
+                            style = MaterialTheme.typography.titleMedium
+                        )
                     }
                 }
             }
@@ -373,44 +353,53 @@ fun OnboardingScreen(
 }
 
 @Composable
-fun OnboardingSlideInfo(
-    title: String,
-    description: String,
-    icon: ImageVector,
-    scaleFont: (Int) -> Float,
-    primaryColor: Color,
-    accentColor: Color
+private fun OnboardingBullet(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    text: String
 ) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = accentColor,
-            modifier = Modifier
-                .size(72.dp)
-                .padding(bottom = 16.dp)
+            tint = MaterialTheme.colorScheme.primary
         )
         Text(
-            text = title,
-            fontSize = scaleFont(22).sp,
-            fontWeight = FontWeight.Bold,
-            color = primaryColor,
-            textAlign = TextAlign.Center,
-            lineHeight = 28.sp
+            text = text,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface
         )
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(
-            text = description,
-            fontSize = scaleFont(14).sp,
-            color = Color.Gray,
-            textAlign = TextAlign.Center,
-            lineHeight = 22.sp
-        )
+    }
+}
+
+@Composable
+private fun MealChipButton(
+    label: String,
+    time24: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 60.dp),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant
+    ) {
+        Column(
+            modifier = Modifier.padding(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+            Text(
+                text = TimeFormatters.formatTime12Hour(time24),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                textAlign = TextAlign.Center
+            )
+        }
     }
 }

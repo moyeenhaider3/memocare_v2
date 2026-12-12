@@ -1,610 +1,826 @@
 package com.example.ui
 
-import android.widget.Toast
+import android.Manifest
+import android.app.AlarmManager
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.widget.Toast
+import com.example.billing.BillingManager
+import com.example.ui.components.CareCard
+import com.example.ui.theme.LocalMemoCareColors
+import com.example.ui.theme.MemoCareThemeMode
+import com.example.util.TimeFormatters
 import androidx.compose.ui.unit.sp
-import com.example.data.AppDatabase
-import com.example.data.ReminderRepository
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
-    textSizePref: String,
-    onTextSizeChange: (String) -> Unit,
-    highContrastPref: Boolean,
-    onHighContrastChange: (Boolean) -> Unit,
-    onNavigateBack: () -> Unit,
-    onNavigateToPaywall: () -> Unit
+    viewModel: CareViewModel,
+    onOpenGuide: () -> Unit,
+    onOpenPaywall: () -> Unit,
+    onSwitchToCaregiverMode: () -> Unit,
+    onSignOut: () -> Unit
 ) {
     val context = LocalContext.current
-    val db = remember { AppDatabase.getDatabase(context) }
-    val repo = remember { ReminderRepository(db.reminderDao(), context) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val prefs by viewModel.prefsState.collectAsStateWithLifecycle()
+    val patientCircle by viewModel.patientCircle.collectAsStateWithLifecycle()
+    val careCircleBusy by viewModel.careCircleBusy.collectAsStateWithLifecycle()
+    val care = LocalMemoCareColors.current
 
-    // State bindings
-    var userName by remember { mutableStateOf("") }
-    var caregiverName by remember { mutableStateOf("") }
-    var caregiverWhatsApp by remember { mutableStateOf("") }
-    var snoozeDuration by remember { mutableStateOf(10) }
-    var escalationDelay by remember { mutableStateOf(5) }
-    
-    // Meal times state
-    var mealWakeup by remember { mutableStateOf("07:00") }
-    var mealBreakfast by remember { mutableStateOf("08:00") }
-    var mealLunch by remember { mutableStateOf("13:00") }
-    var mealDinner by remember { mutableStateOf("20:00") }
-    var mealSleep by remember { mutableStateOf("22:00") }
+    val billingManager = remember { BillingManager.getInstance(context) }
+    val isSubscribed by billingManager.isSubscribed.collectAsState()
 
-    val primaryColor = if (highContrastPref) Color.Black else Color(0xFF1A3A5C)
-    val accentColor = if (highContrastPref) Color.Black else Color(0xFF0288D1)
+    // Local editable fields synced with prefs
+    var userName by remember(prefs.userName) { mutableStateOf(prefs.userName) }
+    var userPhone by remember(prefs.userPhone) { mutableStateOf(prefs.userPhone) }
 
-    val bentoTextColors = OutlinedTextFieldDefaults.colors(
-        focusedTextColor = if (highContrastPref) Color.Black else Color(0xFF1E293B),
-        unfocusedTextColor = if (highContrastPref) Color.Black else Color(0xFF1E293B),
-        focusedLabelColor = if (highContrastPref) Color.Black else primaryColor,
-        unfocusedLabelColor = Color.Gray,
-        focusedBorderColor = if (highContrastPref) Color.Black else primaryColor,
-        unfocusedBorderColor = if (highContrastPref) Color.Gray else Color(0xFFE6E0E9),
-        cursorColor = primaryColor,
-        focusedContainerColor = Color.White,
-        unfocusedContainerColor = Color.White
-    )
+    var snoozeSlider by remember(prefs.snoozeDuration) { mutableFloatStateOf(prefs.snoozeDuration.toFloat()) }
+    var escalationSlider by remember(prefs.escalationDelay) { mutableFloatStateOf(prefs.escalationDelay.toFloat()) }
 
-    // Load values
-    LaunchedEffect(Unit) {
-        userName = repo.getPrefString("user_name", "Abdul")
-        caregiverName = repo.getPrefString("caregiver_name", "Suresh")
-        caregiverWhatsApp = repo.getPrefString("caregiver_whatsapp", "+919876543210")
-        snoozeDuration = repo.getPrefInt("snooze_duration", 10)
-        escalationDelay = repo.getPrefInt("escalation_delay", 5)
-        
-        mealWakeup = repo.getPrefString("meal_wakeup", "07:00")
-        mealBreakfast = repo.getPrefString("meal_breakfast", "08:00")
-        mealLunch = repo.getPrefString("meal_lunch", "13:00")
-        mealDinner = repo.getPrefString("meal_dinner", "20:00")
-        mealSleep = repo.getPrefString("meal_sleep", "22:00")
+    // Refresh permission checklist on resume
+    var permRefreshTick by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val obs = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) permRefreshTick++
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
     }
 
-    // Helper scale function
-    fun scaleFont(baseSp: Int): Float {
-        return when (textSizePref) {
-            "Large" -> baseSp * 1.25f
-            "Extra Large" -> baseSp * 1.50f
-            else -> baseSp * 1.0f
-        }
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {
+        permRefreshTick++
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        "Settings",
-                        fontSize = scaleFont(22).sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White)
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = primaryColor
-                )
-            )
-        },
-        bottomBar = {
-            Button(
-                onClick = {
-                    // Save everything
-                    repo.editPrefs {
-                        putString("user_name", userName)
-                        putString("caregiver_name", caregiverName)
-                        putString("caregiver_whatsapp", caregiverWhatsApp)
-                        putInt("snooze_duration", snoozeDuration)
-                        putInt("escalation_delay", escalationDelay)
-                        putString("meal_wakeup", mealWakeup)
-                        putString("meal_breakfast", mealBreakfast)
-                        putString("meal_lunch", mealLunch)
-                        putString("meal_dinner", mealDinner)
-                        putString("meal_sleep", mealSleep)
-                    }
-                    // Trigger alarm recomputations because anchor values may have shifted
-                    CoroutineScope(Dispatchers.IO).launch {
-                        repo.recalculateAllScheduledTimes()
-                    }
-                    Toast.makeText(context, "Settings saved & alerts synchronized!", Toast.LENGTH_SHORT).show()
-                    onNavigateBack()
-                },
-                modifier = Modifier
-                    .navigationBarsPadding()
-                    .fillMaxWidth()
-                    .height(64.dp)
-                    .padding(8.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = accentColor),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Text(
-                    "SAVE SETTINGS",
-                    fontSize = scaleFont(16).sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
-            }
-        }
-    ) { innerPadding ->
-        Column(
+    val permStatus = remember(permRefreshTick) { inspectReliabilityPermissions(context) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .background(if (highContrastPref) Color.White else Color(0xFFFDF8F6))
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+                .widthIn(max = 640.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Section 1: User Profile & Caregiver
-            SettingsSectionTitle(title = "My Care Details", scaleFont = ::scaleFont, color = primaryColor)
-            
-            OutlinedTextField(
-                value = userName,
-                onValueChange = { userName = it },
-                label = { Text("My Name") },
-                colors = bentoTextColors,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            OutlinedTextField(
-                value = caregiverName,
-                onValueChange = { caregiverName = it },
-                label = { Text("Caregiver Name") },
-                colors = bentoTextColors,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            OutlinedTextField(
-                value = caregiverWhatsApp,
-                onValueChange = { caregiverWhatsApp = it },
-                label = { Text("Caregiver WhatsApp Number") },
-                colors = bentoTextColors,
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("+919876543210") }
-            )
-
-            Text(
-                "MemoCare never sends automated messages. When you tap 'SKIP', we pre-fill a WhatsApp chat for you.",
-                fontSize = scaleFont(12).sp,
-                color = Color.Gray,
-                modifier = Modifier.padding(horizontal = 4.dp)
-            )
-
-            // Premium Billing Subscription Details Card in Settings Screen
-            val billingManager = remember { com.example.billing.BillingManager.getInstance(context) }
-            val isSubscribed by billingManager.isSubscribed.collectAsState(initial = false)
-
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = if (isSubscribed) Color(0xFFE8F5E9) else (if (highContrastPref) Color.White else Color(0xFFFFF8E1))
-                ),
-                border = BorderStroke(
-                    1.dp,
-                    if (isSubscribed) Color(0xFF81C784) else (if (highContrastPref) Color.Black else Color(0xFFFFD54F))
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onNavigateToPaywall() },
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Icon(
-                        imageVector = if (isSubscribed) Icons.Default.WorkspacePremium else Icons.Default.Star,
-                        contentDescription = "Subscription Detail",
-                        tint = if (isSubscribed) Color(0xFF2E7D32) else Color(0xFFEF6C00),
-                        modifier = Modifier.size(28.dp)
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (isSubscribed) "MemoCare Gold Active" else "Upgrade to MemoCare Gold",
-                            fontSize = scaleFont(14).sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isSubscribed) Color(0xFF1B5E20) else Color(0xFFE65100)
-                        )
-                        Text(
-                            text = if (isSubscribed) {
-                                "✨ Gold Member Account\nEnjoy unlimited sequences, absolute overlay takeovers, and status logs sync."
-                            } else {
-                                "Query active plans with 30-day free trial. Unlock unlimited sequences, full screen takeover alerts, on-completion actions and more!"
-                            },
-                            fontSize = scaleFont(11).sp,
-                            color = Color.DarkGray,
-                            lineHeight = 16.sp
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.Default.KeyboardArrowRight,
-                        contentDescription = "Open Subscription",
-                        tint = if (isSubscribed) Color(0xFF2E7D32) else Color(0xFFE65100)
-                    )
-                }
-            }
-
-            Divider()
-
-            // Section 2: Accessibility Styling
-            SettingsSectionTitle(title = "Display Settings", scaleFont = ::scaleFont, color = primaryColor)
-
-            // Text Size Picker
-            Column {
-                Text("Text Font Size", fontSize = scaleFont(14).sp, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    val sizes = listOf("Medium", "Large", "Extra Large")
-                    sizes.forEach { size ->
-                        val selected = textSizePref == size
-                        Button(
-                            onClick = { onTextSizeChange(size) },
-                            modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (selected) accentColor else Color.LightGray,
-                                contentColor = if (selected) Color.White else Color.Black
-                            )
-                        ) {
-                            Text(size, fontSize = 12.sp)
-                        }
-                    }
-                }
-            }
-
-            // High Contrast Switch
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text("High Contrast Mode", fontSize = scaleFont(14).sp, fontWeight = FontWeight.Bold)
-                    Text("Extra visible dark text on white backing", fontSize = scaleFont(11).sp, color = Color.Gray)
-                }
-                Switch(
-                    checked = highContrastPref,
-                    onCheckedChange = onHighContrastChange
+            item(key = "settings_header") {
+                Text(
+                    text = "Settings",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground
                 )
             }
 
-            Divider()
+            // 1. Care Circle & 6-Character Invite Code
+            item(key = "care_circle") {
+                val inviteCode = patientCircle?.inviteCode.orEmpty()
+                val caregivers = patientCircle?.caregiverUids.orEmpty()
+                val caregiverNames = patientCircle?.caregiverNames.orEmpty()
 
-            // Section: Advanced / System permissions
-            SettingsSectionTitle(title = "System Configuration", scaleFont = ::scaleFont, color = primaryColor)
+                SettingsSectionCard(title = "Care Circle & Family Sync", icon = Icons.Rounded.Diversity1) {
+                    Text(
+                        text = "Share this 6-character code with trusted family members so they can monitor missed/skipped alerts and help manage routines from MemoCare.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = care.subtleText
+                    )
 
-            var hasOverlayPermission by remember { mutableStateOf(true) }
-            val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
-
-            DisposableEffect(lifecycleOwner) {
-                val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-                    if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                        hasOverlayPermission = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
-                            android.provider.Settings.canDrawOverlays(context)
-                        } else {
-                            true
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = "YOUR CARE CIRCLE CODE",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = inviteCode.ifBlank { "Loading..." },
+                                style = MaterialTheme.typography.headlineMedium.copy(
+                                    letterSpacing = 6.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.testTag("settings_invite_code_text")
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                FilledTonalButton(
+                                    onClick = {
+                                        if (inviteCode.isNotBlank()) {
+                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                            cm.setPrimaryClip(ClipData.newPlainText("MemoCare Code", inviteCode))
+                                            Toast.makeText(context, "Code $inviteCode copied", Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    enabled = inviteCode.isNotBlank(),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("settings_copy_code_button"),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Copy")
+                                }
+                                Button(
+                                    onClick = {
+                                        if (inviteCode.isNotBlank()) {
+                                            val shareText = "Join my MemoCare Care Circle using code: $inviteCode\nOpen MemoCare, choose Caregiver Mode, and enter this 6-character code."
+                                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                                type = "text/plain"
+                                                putExtra(Intent.EXTRA_TEXT, shareText)
+                                            }
+                                            safeStartActivity(context, Intent.createChooser(shareIntent, "Share Care Circle Code"))
+                                        }
+                                    },
+                                    enabled = inviteCode.isNotBlank(),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("settings_share_code_button"),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Share")
+                                }
+                            }
+                            TextButton(
+                                onClick = { viewModel.regenerateCareCircleCode() },
+                                enabled = !careCircleBusy,
+                                modifier = Modifier.testTag("settings_regenerate_code_button")
+                            ) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Generate New Code")
+                            }
                         }
                     }
-                }
-                lifecycleOwner.lifecycle.addObserver(observer)
-                onDispose {
-                    lifecycleOwner.lifecycle.removeObserver(observer)
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+                    Text(
+                        text = "Connected Caregivers (${caregivers.size})",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (caregivers.isEmpty()) {
+                        Text(
+                            text = "No family caregivers connected yet. Share your code above to invite someone.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = care.subtleText
+                        )
+                    } else {
+                        caregivers.forEach { cgUid ->
+                            val cgName = caregiverNames[cgUid].orEmpty().ifBlank { "Family Caregiver" }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Rounded.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Text(cgName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                }
+                                TextButton(
+                                    onClick = { viewModel.removeCaregiver(cgUid, cgName) },
+                                    enabled = !careCircleBusy
+                                ) {
+                                    Text("Remove", color = care.skipped)
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+                    OutlinedTextField(
+                        value = userName,
+                        onValueChange = { userName = it },
+                        label = { Text("Your Name") },
+                        placeholder = { Text("e.g., Grandma Meera") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_user_name")
+                    )
+
+                    OutlinedTextField(
+                        value = userPhone,
+                        onValueChange = { userPhone = it.take(32) },
+                        label = { Text("Your Phone Number (optional, for 1-tap family call)") },
+                        placeholder = { Text("+1 555 123 4567") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_user_phone")
+                    )
+
+                    Button(
+                        onClick = { viewModel.updatePatientCareProfile(userName, userPhone) },
+                        enabled = !careCircleBusy,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_save_profile_button"),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("Save Care Circle Profile")
+                    }
                 }
             }
 
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = if (hasOverlayPermission) {
-                        if (highContrastPref) Color.White else Color(0xFFE8F5E9)
-                    } else {
-                        if (highContrastPref) Color.White else Color(0xFFFFF3E0)
+            // 2. Appearance, Text Size & Voice Comfort
+            item(key = "comfort_settings") {
+                SettingsSectionCard(title = "Display & Spoken Voice", icon = Icons.Rounded.Visibility) {
+                    Text("Appearance", style = MaterialTheme.typography.titleSmall)
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        MemoCareThemeMode.entries.forEachIndexed { idx, mode ->
+                            SegmentedButton(
+                                selected = prefs.themeMode == mode,
+                                onClick = { viewModel.updateThemeMode(mode) },
+                                shape = SegmentedButtonDefaults.itemShape(idx, MemoCareThemeMode.entries.size),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("settings_theme_${mode.prefValue}")
+                            ) {
+                                Text(
+                                    text = when (mode) {
+                                        MemoCareThemeMode.WARM_LIGHT -> "Light"
+                                        MemoCareThemeMode.WARM_NIGHT -> "Night"
+                                        MemoCareThemeMode.HIGH_CONTRAST -> "Contrast"
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
-                ),
-                border = androidx.compose.foundation.BorderStroke(
-                    1.dp,
-                    if (hasOverlayPermission) Color(0xFF81C784) else Color(0xFFFFB74D)
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+
+                    Text("Text Size", style = MaterialTheme.typography.titleSmall)
+                    val sizes = listOf("Medium" to "Medium", "Large" to "Large", "Extra Large" to "XL")
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        sizes.forEachIndexed { idx, (prefVal, shortLabel) ->
+                            SegmentedButton(
+                                selected = prefs.textSize == prefVal,
+                                onClick = { viewModel.updateTextSize(prefVal) },
+                                shape = SegmentedButtonDefaults.itemShape(idx, sizes.size),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("settings_text_size_${shortLabel.lowercase()}")
+                            ) {
+                                Text(shortLabel, maxLines = 1)
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
+                            Text("Read Alerts Aloud", style = MaterialTheme.typography.titleSmall)
                             Text(
-                                text = "Direct Full Screen Takeover",
-                                fontSize = scaleFont(14).sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (hasOverlayPermission) Color(0xFF2E7D32) else Color(0xFFE65100)
-                            )
-                            Text(
-                                text = if (hasOverlayPermission) {
-                                    "Allowed: Reminders will wake up the screen and show takeover screen immediately!"
-                                } else {
-                                    "Disabled: Under background restrictions, alerts show only as notifications. Enable overlay to directly show takeover screen."
-                                },
-                                fontSize = scaleFont(11).sp,
-                                color = Color.DarkGray
+                                "Speaks the medicine name when an alarm rings.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = care.subtleText
                             )
                         }
-                        
-                        if (!hasOverlayPermission) {
-                            Button(
-                                onClick = {
-                                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
-                                        try {
-                                            val intent = android.content.Intent(
-                                                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                                android.net.Uri.parse("package:${context.packageName}")
-                                            ).apply {
-                                                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                                            }
-                                            context.startActivity(intent)
-                                        } catch (e: Exception) {
-                                            val intentFallback = android.content.Intent(
-                                                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION
-                                            ).apply {
-                                                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                                            }
-                                            context.startActivity(intentFallback)
-                                        }
-                                    }
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF6C00)),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.height(36.dp)
-                            ) {
-                                Text("ENABLE", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Switch(
+                            checked = prefs.ttsEnabled,
+                            onCheckedChange = { viewModel.updateTtsSettings(enabled = it) },
+                            modifier = Modifier.testTag("settings_tts_switch")
+                        )
+                    }
+
+                    if (prefs.ttsEnabled) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Slow & Clear Voice", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    "Easier to follow at a calm, unhurried pace.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = care.subtleText
+                                )
                             }
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.CheckCircle,
-                                contentDescription = "Overlay approved",
-                                tint = Color(0xFF2E7D32)
+                            Switch(
+                                checked = prefs.ttsSlowSpeed,
+                                onCheckedChange = { viewModel.updateTtsSettings(slowSpeed = it) },
+                                modifier = Modifier.testTag("settings_tts_slow_switch")
                             )
                         }
                     }
                 }
             }
 
-            Divider()
-
-            // Section 3: Alarm Timers & Snoozes
-            SettingsSectionTitle(title = "Alert Timers", scaleFont = ::scaleFont, color = primaryColor)
-
-            Column {
-                Text("Snooze Duration: $snoozeDuration Minutes", fontSize = scaleFont(14).sp, fontWeight = FontWeight.Bold)
-                Slider(
-                    value = snoozeDuration.toFloat(),
-                    onValueChange = { snoozeDuration = it.toInt() },
-                    valueRange = 5f..30f,
-                    steps = 5
-                )
-            }
-
-            Column {
-                Text("Escalation Delay: $escalationDelay Minutes", fontSize = scaleFont(14).sp, fontWeight = FontWeight.Bold)
-                Slider(
-                    value = escalationDelay.toFloat(),
-                    onValueChange = { escalationDelay = it.toInt() },
-                    valueRange = 2f..15f,
-                    steps = 6
-                )
-            }
-
-            Divider()
-
-            // Section 4: Daily Anchor Times Configuration
-            SettingsSectionTitle(title = "My Daily Routine Times", scaleFont = ::scaleFont, color = primaryColor)
-            Text("Adjust these to fit when you normally perform your main routines today. All linked offset reminders recalculate instantly.", fontSize = scaleFont(12).sp, color = Color.Gray)
-
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Box(modifier = Modifier.weight(1f)) {
-                    OutlinedTextField(
-                        value = mealWakeup,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Wake Up") },
-                        colors = bentoTextColors,
-                        trailingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.AccessTime,
-                                contentDescription = "Select Wake Up Time",
-                                tint = primaryColor
+            // 3. Pause Today & Timing Sliders
+            item(key = "timing_pause") {
+                SettingsSectionCard(title = "Pause & Alert Timing", icon = Icons.Rounded.Timer) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Pause All Alerts Today", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Useful for travel or hospital visits. Resumes tomorrow automatically.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = care.subtleText
                             )
+                        }
+                        Switch(
+                            checked = prefs.isPausedToday,
+                            onCheckedChange = { viewModel.setPausedToday(it) },
+                            modifier = Modifier.testTag("settings_pause_today_switch")
+                        )
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+                    Text(
+                        text = "Snooze Duration: ${snoozeSlider.roundToInt()} minutes",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Slider(
+                        value = snoozeSlider,
+                        onValueChange = { snoozeSlider = it },
+                        onValueChangeFinished = {
+                            viewModel.updateTimingPrefs(snoozeSlider.roundToInt(), escalationSlider.roundToInt())
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        valueRange = 5f..30f,
+                        steps = 4,
+                        modifier = Modifier.testTag("settings_snooze_slider")
                     )
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .clickable {
-                                showTimePickerDialog(context, mealWakeup) { selectedTime ->
-                                    mealWakeup = selectedTime
-                                }
-                            }
+
+                    Text(
+                        text = "Unanswered Follow-Up Delay: ${escalationSlider.roundToInt()} minutes",
+                        style = MaterialTheme.typography.titleSmall
                     )
-                }
-                Box(modifier = Modifier.weight(1f)) {
-                    OutlinedTextField(
-                        value = mealBreakfast,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Breakfast") },
-                        colors = bentoTextColors,
-                        trailingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.AccessTime,
-                                contentDescription = "Select Breakfast Time",
-                                tint = primaryColor
-                            )
+                    Slider(
+                        value = escalationSlider,
+                        onValueChange = { escalationSlider = it },
+                        onValueChangeFinished = {
+                            viewModel.updateTimingPrefs(snoozeSlider.roundToInt(), escalationSlider.roundToInt())
                         },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .clickable {
-                                showTimePickerDialog(context, mealBreakfast) { selectedTime ->
-                                    mealBreakfast = selectedTime
-                                }
-                            }
+                        valueRange = 2f..15f,
+                        steps = 12,
+                        modifier = Modifier.testTag("settings_escalation_slider")
                     )
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Box(modifier = Modifier.weight(1f)) {
-                    OutlinedTextField(
-                        value = mealLunch,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Lunch") },
-                        colors = bentoTextColors,
-                        trailingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.AccessTime,
-                                contentDescription = "Select Lunch Time",
-                                tint = primaryColor
-                            )
-                        },
-                        modifier = Modifier.fillMaxWidth()
+            // 4. Daily Routine Times (2-Column Grid)
+            item(key = "routine_times") {
+                SettingsSectionCard(title = "Daily Routine Times", icon = Icons.Rounded.WbSunny) {
+                    Text(
+                        text = "Tap any time to adjust. All meal-linked reminders recalculate automatically.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = care.subtleText
                     )
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .clickable {
-                                showTimePickerDialog(context, mealLunch) { selectedTime ->
-                                    mealLunch = selectedTime
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        RoutineTimeTile(
+                            label = "Wake Up",
+                            time24 = prefs.mealWakeup,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                TimeFormatters.showTimePicker(context, prefs.mealWakeup) {
+                                    viewModel.updateMealTime("meal_wakeup", it)
                                 }
                             }
-                    )
-                }
-                Box(modifier = Modifier.weight(1f)) {
-                    OutlinedTextField(
-                        value = mealDinner,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Dinner") },
-                        colors = bentoTextColors,
-                        trailingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.AccessTime,
-                                contentDescription = "Select Dinner Time",
-                                tint = primaryColor
-                            )
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .clickable {
-                                showTimePickerDialog(context, mealDinner) { selectedTime ->
-                                    mealDinner = selectedTime
+                        )
+                        RoutineTimeTile(
+                            label = "Breakfast",
+                            time24 = prefs.mealBreakfast,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                TimeFormatters.showTimePicker(context, prefs.mealBreakfast) {
+                                    viewModel.updateMealTime("meal_breakfast", it)
                                 }
                             }
-                    )
-                }
-                Box(modifier = Modifier.weight(1f)) {
-                    OutlinedTextField(
-                        value = mealSleep,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Sleep") },
-                        colors = bentoTextColors,
-                        trailingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.AccessTime,
-                                contentDescription = "Select Sleep Time",
-                                tint = primaryColor
-                            )
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .clickable {
-                                showTimePickerDialog(context, mealSleep) { selectedTime ->
-                                    mealSleep = selectedTime
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        RoutineTimeTile(
+                            label = "Lunch",
+                            time24 = prefs.mealLunch,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                TimeFormatters.showTimePicker(context, prefs.mealLunch) {
+                                    viewModel.updateMealTime("meal_lunch", it)
                                 }
                             }
+                        )
+                        RoutineTimeTile(
+                            label = "Dinner",
+                            time24 = prefs.mealDinner,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                TimeFormatters.showTimePicker(context, prefs.mealDinner) {
+                                    viewModel.updateMealTime("meal_dinner", it)
+                                }
+                            }
+                        )
+                    }
+                    RoutineTimeTile(
+                        label = "Bedtime",
+                        time24 = prefs.mealSleep,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            TimeFormatters.showTimePicker(context, prefs.mealSleep) {
+                                viewModel.updateMealTime("meal_sleep", it)
+                            }
+                        }
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(32.dp))
+            // 5. 5-Point Alarm Reliability Checklist + Safe Preview Button
+            item(key = "alarm_reliability") {
+                SettingsSectionCard(title = "Alarm Reliability Checklist", icon = Icons.Rounded.VerifiedUser) {
+                    ReliabilityRow(
+                        title = "Notifications",
+                        granted = permStatus.notificationsGranted,
+                        onAction = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                openAppNotificationSettings(context)
+                            }
+                        }
+                    )
+                    ReliabilityRow(
+                        title = "Exact Alarm Timing",
+                        granted = permStatus.exactAlarmsGranted,
+                        onAction = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                safeStartActivity(
+                                    context,
+                                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                                        data = Uri.parse("package:${context.packageName}")
+                                    }
+                                )
+                            }
+                        }
+                    )
+                    ReliabilityRow(
+                        title = "Full-Screen Lock Alerts",
+                        granted = permStatus.fullScreenGranted,
+                        onAction = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                                safeStartActivity(
+                                    context,
+                                    Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
+                                        data = Uri.parse("package:${context.packageName}")
+                                    }
+                                )
+                            } else {
+                                openAppNotificationSettings(context)
+                            }
+                        }
+                    )
+                    ReliabilityRow(
+                        title = "Display Over Other Apps",
+                        granted = permStatus.overlayGranted,
+                        onAction = {
+                            safeStartActivity(
+                                context,
+                                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).apply {
+                                    data = Uri.parse("package:${context.packageName}")
+                                }
+                            )
+                        }
+                    )
+                    ReliabilityRow(
+                        title = "Unrestricted Battery",
+                        granted = permStatus.batteryUnrestricted,
+                        onAction = {
+                            // Play-policy-compliant system battery optimization settings
+                            safeStartActivity(
+                                context,
+                                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                            )
+                        }
+                    )
+
+                    Spacer(modifier = Modifier.height(4.dp))
+                    FilledTonalButton(
+                        onClick = {
+                            val previewIntent = Intent(context, AlertActivity::class.java).apply {
+                                putExtra("PREVIEW_MODE", true)
+                                putExtra("REMINDER_NAME", "Morning Blood Sugar Check")
+                                putExtra("REMINDER_NOTES", "Sample spoken alert preview. Tap Done to close.")
+                                putExtra("REMINDER_TYPE", "Medical")
+                            }
+                            context.startActivity(previewIntent)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 50.dp)
+                            .testTag("settings_preview_alert_button"),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Icon(Icons.Rounded.PlayCircle, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Preview Alert Screen & Voice")
+                    }
+                }
+            }
+
+            // 6. Help & MemoCare Gold
+            item(key = "help_and_gold") {
+                CareCard {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (isSubscribed) "MemoCare Gold Active" else "MemoCare Gold",
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Text(
+                                    text = if (isSubscribed) "Thank you for supporting MemoCare."
+                                    else "Explore full caregiver features with a 30-day free trial.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = care.subtleText
+                                )
+                            }
+                            TextButton(
+                                onClick = onOpenPaywall,
+                                modifier = Modifier.testTag("settings_open_paywall_button")
+                            ) {
+                                Text(if (isSubscribed) "Manage" else "Explore")
+                            }
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                        TextButton(
+                            onClick = onOpenGuide,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("settings_open_guide_button")
+                        ) {
+                            Icon(Icons.Rounded.MenuBook, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Open Caregiver Guide")
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                        FilledTonalButton(
+                            onClick = onSwitchToCaregiverMode,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("settings_switch_to_caregiver_button"),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Icon(Icons.Rounded.SwapHoriz, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Switch to Caregiver Mode")
+                        }
+                        TextButton(
+                            onClick = onSignOut,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("settings_sign_out_button")
+                        ) {
+                            Icon(Icons.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Sign Out")
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-fun SettingsSectionTitle(title: String, scaleFont: (Int) -> Float, color: Color) {
-    Text(
-        text = title,
-        fontSize = scaleFont(16).sp,
-        fontWeight = FontWeight.Black,
-        color = color,
-        modifier = Modifier.padding(bottom = 4.dp)
-    )
+private fun SettingsSectionCard(
+    title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    CareCard {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            content()
+        }
+    }
 }
 
-private fun showTimePickerDialog(
-    context: android.content.Context,
-    initialTime: String,
-    onTimeSelected: (String) -> Unit
+@Composable
+private fun RoutineTimeTile(
+    label: String,
+    time24: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
 ) {
-    val parts = initialTime.split(":")
-    val calendar = java.util.Calendar.getInstance()
-    val hour = parts.getOrNull(0)?.toIntOrNull() ?: calendar.get(java.util.Calendar.HOUR_OF_DAY)
-    val minute = parts.getOrNull(1)?.toIntOrNull() ?: calendar.get(java.util.Calendar.MINUTE)
+    val care = LocalMemoCareColors.current
+    Surface(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 64.dp),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = care.subtleText)
+            Text(
+                text = TimeFormatters.formatTime12Hour(time24),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
 
-    android.app.TimePickerDialog(
-        context,
-        { _, h, m ->
-            val formattedTime = String.format(java.util.Locale.US, "%02d:%02d", h, m)
-            onTimeSelected(formattedTime)
-        },
-        hour,
-        minute,
-        true
-    ).show()
+@Composable
+private fun ReliabilityRow(
+    title: String,
+    granted: Boolean,
+    onAction: () -> Unit
+) {
+    val care = LocalMemoCareColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(
+                imageVector = if (granted) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+                contentDescription = if (granted) "Ready" else "Needs attention",
+                tint = if (granted) care.done else care.warning
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+        if (granted) {
+            Text(
+                text = "Ready",
+                style = MaterialTheme.typography.labelLarge,
+                color = care.done,
+                fontWeight = FontWeight.Bold
+            )
+        } else {
+            TextButton(onClick = onAction) {
+                Text("Enable")
+            }
+        }
+    }
+}
+
+private data class ReliabilityPermissions(
+    val notificationsGranted: Boolean,
+    val exactAlarmsGranted: Boolean,
+    val fullScreenGranted: Boolean,
+    val overlayGranted: Boolean,
+    val batteryUnrestricted: Boolean
+)
+
+private fun inspectReliabilityPermissions(context: Context): ReliabilityPermissions {
+    val notif = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+    } else true
+
+    val exact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+        am?.canScheduleExactAlarms() == true
+    } else true
+
+    val fullScreen = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        nm?.canUseFullScreenIntent() == true
+    } else true
+
+    val overlay = Settings.canDrawOverlays(context)
+
+    val battery = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        pm?.isIgnoringBatteryOptimizations(context.packageName) == true
+    } else true
+
+    return ReliabilityPermissions(notif, exact, fullScreen, overlay, battery)
+}
+
+private fun openAppNotificationSettings(context: Context) {
+    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+    }
+    safeStartActivity(context, intent)
+}
+
+private fun safeStartActivity(context: Context, intent: Intent) {
+    try {
+        context.startActivity(intent)
+    } catch (_: Exception) {
+    }
 }

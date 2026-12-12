@@ -1,607 +1,817 @@
 package com.example.ui
 
-import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.data.AppDatabase
 import com.example.data.Reminder
-import com.example.data.ReminderRepository
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import com.example.ui.components.CareCard
+import com.example.ui.theme.LocalMemoCareColors
+import com.example.util.TimeFormatters
 import kotlinx.coroutines.launch
+import java.util.Calendar
+import java.util.Locale
+
+private enum class TriggerMode(val title: String, val subtitle: String) {
+    FIXED("At a Specific Time", "Rings at the same clock time each day"),
+    ROUTINE("Around a Daily Routine", "Automatically adjusts with meals & sleep"),
+    CHAINED("After Another Task", "Waits until the previous reminder is marked Done")
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ManualSetupScreen(
-    editingReminderId: Int?, // if null, in Add Mode. If not null, in Edit Mode.
-    textSizePref: String,
-    highContrastPref: Boolean,
-    onNavigateBack: () -> Unit,
-    onNavigateToGuide: () -> Unit
+    viewModel: CareViewModel,
+    editingId: Int? = null,
+    preselectedParentId: Int? = null,
+    onSaved: () -> Unit,
+    onBack: () -> Unit
 ) {
     val context = LocalContext.current
-    val db = remember { AppDatabase.getDatabase(context) }
-    val repo = remember { ReminderRepository(db.reminderDao(), context) }
+    val scope = rememberCoroutineScope()
+    val care = LocalMemoCareColors.current
+    val allReminders by viewModel.allReminders.collectAsStateWithLifecycle()
+    val prefs by viewModel.prefsState.collectAsStateWithLifecycle()
 
-    val allReminders by repo.allReminders.collectAsStateWithLifecycle(initialValue = emptyList())
+    var currentStep by remember { mutableIntStateOf(0) } // 0 = What, 1 = When, 2 = Repeat & Review
+    var loadedEditing by remember { mutableStateOf(false) }
+    var existingReminder by remember { mutableStateOf<Reminder?>(null) }
 
-    val primaryColor = if (highContrastPref) Color.Black else Color(0xFF6750A4)
-    val accentColor = if (highContrastPref) Color.Black else Color(0xFF6750A4)
-
-    val bentoTextColors = OutlinedTextFieldDefaults.colors(
-        focusedTextColor = if (highContrastPref) Color.Black else Color(0xFF1E293B),
-        unfocusedTextColor = if (highContrastPref) Color.Black else Color(0xFF1E293B),
-        focusedLabelColor = if (highContrastPref) Color.Black else primaryColor,
-        unfocusedLabelColor = Color.Gray,
-        focusedBorderColor = if (highContrastPref) Color.Black else primaryColor,
-        unfocusedBorderColor = if (highContrastPref) Color.Gray else Color(0xFFE6E0E9),
-        cursorColor = primaryColor,
-        focusedContainerColor = Color.White,
-        unfocusedContainerColor = Color.White
-    )
-
-    // Form inputs
+    // Step 1 state
     var name by remember { mutableStateOf("") }
     var type by remember { mutableStateOf("Medical") }
-    var anchorEvent by remember { mutableStateOf("Lunch") }
-    var anchorTime by remember { mutableStateOf("13:00") }
-    var offsetMinutes by remember { mutableStateOf("30") }
-    var direction by remember { mutableStateOf("After") }
     var notes by remember { mutableStateOf("") }
-    var parentId by remember { mutableStateOf<Int?>(null) }
-    var isChainStart by remember { mutableStateOf(true) }
+    var nameError by remember { mutableStateOf(false) }
 
-    // Dropdown toggles
-    var typeExpanded by remember { mutableStateOf(false) }
-    var anchorExpanded by remember { mutableStateOf(false) }
-    var directionExpanded by remember { mutableStateOf(false) }
-    var parentExpanded by remember { mutableStateOf(false) }
+    // Step 2 state
+    var triggerMode by remember {
+        mutableStateOf(if (preselectedParentId != null) TriggerMode.CHAINED else TriggerMode.ROUTINE)
+    }
+    var fixedTime by remember { mutableStateOf("08:00") }
+    var anchorEvent by remember { mutableStateOf("Breakfast") }
+    var direction by remember { mutableStateOf("Before") }
+    var offsetMinutes by remember { mutableIntStateOf(15) }
+    var parentId by remember { mutableStateOf(preselectedParentId) }
 
-    var showQuickSetupHelp by remember { mutableStateOf(false) }
-
-    fun scaleFont(baseSp: Int): Float {
-        return when (textSizePref) {
-            "Large" -> baseSp * 1.25f
-            "Extra Large" -> baseSp * 1.50f
-            else -> baseSp * 1.0f
-        }
+    // Step 3 state: Calendar.DAY_OF_WEEK (1=Sun..7=Sat)
+    var selectedDays by remember {
+        mutableStateOf(
+            setOf(
+                Calendar.SUNDAY, Calendar.MONDAY, Calendar.TUESDAY,
+                Calendar.WEDNESDAY, Calendar.THURSDAY, Calendar.FRIDAY, Calendar.SATURDAY
+            )
+        )
     }
 
-    // Populate editing values
-    LaunchedEffect(editingReminderId) {
-        if (editingReminderId != null) {
-            val rem = db.reminderDao().getReminderById(editingReminderId)
-            if (rem != null) {
-                name = rem.name
-                type = rem.type
-                anchorEvent = rem.anchorEvent
-                anchorTime = rem.anchorTime
-                offsetMinutes = rem.offsetMinutes.toString()
-                direction = rem.direction
-                notes = rem.notes
-                parentId = rem.parentId
-                isChainStart = rem.isChainStart
+    LaunchedEffect(editingId) {
+        if (editingId != null && !loadedEditing) {
+            val found = viewModel.repository.getReminderById(editingId)
+            if (found != null) {
+                existingReminder = found
+                name = found.name
+                type = found.type
+                notes = found.notes
+                fixedTime = found.anchorTime
+                anchorEvent = if (found.anchorEvent == "None") "Breakfast" else found.anchorEvent
+                direction = found.direction
+                offsetMinutes = found.offsetMinutes
+                parentId = found.parentId
+                triggerMode = when {
+                    !found.isChainStart && found.parentId != null -> TriggerMode.CHAINED
+                    found.anchorEvent != "None" -> TriggerMode.ROUTINE
+                    else -> TriggerMode.FIXED
+                }
+                val parsed = found.repeatDays.split(",").mapNotNull { it.trim().toIntOrNull() }.toSet()
+                if (parsed.isNotEmpty()) selectedDays = parsed
             }
+            loadedEditing = true
         }
     }
+
+    // Prevent circular parent selection by excluding self and descendants
+    val availableParents = remember(allReminders, editingId) {
+        if (editingId == null) {
+            allReminders
+        } else {
+            val blocked = mutableSetOf(editingId)
+            var changed = true
+            while (changed) {
+                changed = false
+                allReminders.forEach { r ->
+                    if (r.parentId in blocked && blocked.add(r.id)) changed = true
+                }
+            }
+            allReminders.filter { it.id !in blocked }
+        }
+    }
+
+    val handleBack: () -> Unit = {
+        if (currentStep > 0) currentStep-- else onBack()
+    }
+    BackHandler(onBack = handleBack)
+
+    val stepTitles = listOf("What", "When", "Review")
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = {
                     Text(
-                        if (editingReminderId == null) "Add Connected Reminder" else "Edit Reminder Link",
-                        fontSize = scaleFont(18).sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (highContrastPref) Color.Black else Color(0xFF21005D)
+                        text = if (editingId != null) "Edit Reminder" else "New Reminder",
+                        style = MaterialTheme.typography.titleLarge
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = if (highContrastPref) Color.Black else Color(0xFF6750A4))
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { showQuickSetupHelp = true }) {
+                    IconButton(
+                        onClick = handleBack,
+                        modifier = Modifier.testTag("builder_back_button")
+                    ) {
                         Icon(
-                            imageVector = Icons.Default.HelpOutline,
-                            contentDescription = "Quick Help Guide",
-                            tint = if (highContrastPref) Color.Black else Color(0xFF6750A4)
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back"
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = if (highContrastPref) Color.White else Color(0xFFFDF8F6))
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background
+                )
             )
-        },
-        bottomBar = {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                tonalElevation = 8.dp,
-                shadowElevation = 8.dp,
-                color = if (highContrastPref) Color.White else Color(0xFFFDF8F6),
-                border = if (highContrastPref) BorderStroke(1.dp, Color.Black) else null
-            ) {
-                Row(
-                    modifier = Modifier
-                        .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                        .fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedButton(
-                        onClick = onNavigateBack,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(50.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        border = if (highContrastPref) BorderStroke(2.dp, Color.Black) else BorderStroke(1.dp, Color.Gray),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = if (highContrastPref) Color.Black else Color.DarkGray
-                        )
-                    ) {
-                        Text(
-                            text = "Cancel",
-                            fontSize = scaleFont(14).sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    Button(
-                        onClick = {
-                            if (name.isBlank()) {
-                                Toast.makeText(context, "Please write a name first.", Toast.LENGTH_SHORT).show()
-                                return@Button
-                            }
-                            if (anchorEvent == "None" && !anchorTime.contains(":")) {
-                                Toast.makeText(context, "Verify static time matches HH:mm format.", Toast.LENGTH_SHORT).show()
-                                return@Button
-                            }
-
-                            val offset = offsetMinutes.toIntOrNull() ?: 0
-
-                            val reminder = Reminder(
-                                id = editingReminderId ?: 0,
-                                name = name,
-                                type = type,
-                                anchorEvent = anchorEvent,
-                                anchorTime = anchorTime,
-                                offsetMinutes = offset,
-                                direction = direction,
-                                notes = notes,
-                                parentId = if (isChainStart) null else parentId,
-                                isChainStart = isChainStart
-                            )
-
-                            CoroutineScope(Dispatchers.IO).launch {
-                                if (editingReminderId == null) {
-                                    repo.insertReminder(reminder)
-                                } else {
-                                    repo.updateReminder(reminder)
-                                }
-                                
-                                launch(Dispatchers.Main) {
-                                    Toast.makeText(context, "Reminder saved successfully!", Toast.LENGTH_SHORT).show()
-                                    onNavigateBack()
-                                }
-                            }
-                        },
-                        modifier = Modifier
-                            .weight(1.5f)
-                            .height(50.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (highContrastPref) Color.Black else Color(0xFF27AE60),
-                            contentColor = Color.White
-                        ),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text(
-                            if (editingReminderId == null) "SAVE REMINDER" else "UPDATE REMINDER",
-                            fontSize = scaleFont(14).sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
         }
     ) { innerPadding ->
-        if (showQuickSetupHelp) {
-            AlertDialog(
-                onDismissRequest = { showQuickSetupHelp = false },
-                title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(Icons.Default.Help, contentDescription = null, tint = primaryColor)
-                        Text(
-                            text = "Parameter Quick Decoder",
-                            fontSize = scaleFont(16).sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                },
-                text = {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.verticalScroll(rememberScrollState())
-                    ) {
-                        Text(
-                            text = "Don't know what values to choose? Here is a simple reference table:",
-                            fontSize = scaleFont(12).sp,
-                            color = Color.DarkGray
-                        )
-                        
-                        val decoderTips = listOf(
-                            "Name / Dose" to "Medication or task details. e.g. Metformin 500mg.",
-                            "Starting Step?" to "YES for an independent step; NO if this starts automatically AFTER another step completes.",
-                            "Prerequisite Step" to "The precursor task. Choose which existing task must complete first.",
-                            "Base Meal Anchor" to "Relative to Breakfast, Lunch, or Dinner etc., or Fixed Static Time.",
-                            "Offset / Timing" to "Before/After the base time. e.g. 30 Minutes After Parent step completes."
-                        )
-                        
-                        decoderTips.forEach { (field, info) ->
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(field, fontSize = scaleFont(11).sp, fontWeight = FontWeight.Bold, color = primaryColor)
-                                Text(info, fontSize = scaleFont(10).sp, color = Color.Gray, lineHeight = 13.sp)
-                            }
-                        }
-                    }
-                },
-                confirmButton = {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(
-                            onClick = {
-                                showQuickSetupHelp = false
-                                onNavigateToGuide()
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = primaryColor)
-                        ) {
-                            Text("Open Full Visual Manual", fontSize = scaleFont(12).sp)
-                        }
-                        TextButton(
-                            onClick = { showQuickSetupHelp = false },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Dismiss Guide", fontSize = scaleFont(12).sp)
-                        }
-                    }
-                }
-            )
-        }
-
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(if (highContrastPref) Color.White else Color(0xFFFDF8F6))
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter
         ) {
-            // Form Help Tip Badge
-            Card(
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { showQuickSetupHelp = true },
-                colors = CardDefaults.cardColors(containerColor = primaryColor.copy(alpha = 0.06f)),
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.2f))
+                    .fillMaxSize()
+                    .widthIn(max = 640.dp)
             ) {
+                // Step Progress Indicator
                 Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Info, 
-                        contentDescription = "Quick Help", 
-                        tint = primaryColor,
-                        modifier = Modifier.size(20.dp)
+                    stepTitles.forEachIndexed { idx, label ->
+                        val active = idx == currentStep
+                        val completed = idx < currentStep
+                        Surface(
+                            onClick = {
+                                if (idx == 0 || name.isNotBlank()) currentStep = idx
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            color = when {
+                                active -> MaterialTheme.colorScheme.primary
+                                completed -> care.doneContainer
+                                else -> MaterialTheme.colorScheme.surfaceVariant
+                            }
+                        ) {
+                            Text(
+                                text = "${idx + 1}. $label",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = when {
+                                    active -> MaterialTheme.colorScheme.onPrimary
+                                    completed -> care.onDoneContainer
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Scrollable Step Content
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    when (currentStep) {
+                        0 -> StepOneWhat(
+                            name = name,
+                            onNameChange = {
+                                name = it
+                                nameError = false
+                            },
+                            nameError = nameError,
+                            type = type,
+                            onTypeChange = { type = it },
+                            notes = notes,
+                            onNotesChange = { notes = it }
+                        )
+
+                        1 -> StepTwoWhen(
+                            triggerMode = triggerMode,
+                            onTriggerModeChange = {
+                                triggerMode = it
+                                if (it == TriggerMode.CHAINED && parentId == null) {
+                                    parentId = availableParents.firstOrNull()?.id
+                                }
+                            },
+                            fixedTime = fixedTime,
+                            onPickFixedTime = {
+                                TimeFormatters.showTimePicker(context, fixedTime) { fixedTime = it }
+                            },
+                            anchorEvent = anchorEvent,
+                            onAnchorEventChange = { anchorEvent = it },
+                            direction = direction,
+                            onDirectionChange = { direction = it },
+                            offsetMinutes = offsetMinutes,
+                            onOffsetChange = { offsetMinutes = it },
+                            availableParents = availableParents,
+                            selectedParentId = parentId,
+                            onSelectParent = { parentId = it },
+                            prefs = prefs
+                        )
+
+                        2 -> StepThreeReview(
+                            name = name,
+                            type = type,
+                            notes = notes,
+                            triggerMode = triggerMode,
+                            fixedTime = fixedTime,
+                            anchorEvent = anchorEvent,
+                            direction = direction,
+                            offsetMinutes = offsetMinutes,
+                            parentName = availableParents.firstOrNull { it.id == parentId }?.name,
+                            selectedDays = selectedDays,
+                            onSelectedDaysChange = { selectedDays = it }
+                        )
+                    }
+                }
+
+                // Bottom Navigation Bar
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 2.dp
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (currentStep > 0) {
+                            OutlinedButton(
+                                onClick = { currentStep-- },
+                                modifier = Modifier
+                                    .heightIn(min = 54.dp)
+                                    .testTag("builder_prev_button"),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Text("Back")
+                            }
+                        }
+
+                        Button(
+                            onClick = {
+                                when (currentStep) {
+                                    0 -> {
+                                        if (name.isBlank()) {
+                                            nameError = true
+                                        } else {
+                                            currentStep = 1
+                                        }
+                                    }
+                                    1 -> {
+                                        if (triggerMode == TriggerMode.CHAINED && parentId == null && availableParents.isNotEmpty()) {
+                                            parentId = availableParents.first().id
+                                        }
+                                        currentStep = 2
+                                    }
+                                    2 -> {
+                                        scope.launch {
+                                            val isChain = triggerMode == TriggerMode.CHAINED && parentId != null
+                                            val repeatStr = selectedDays.sorted().joinToString(",")
+                                            val base = existingReminder ?: Reminder(name = name.trim(), type = type)
+                                            val toSave = base.copy(
+                                                name = name.trim(),
+                                                type = type,
+                                                notes = notes.trim(),
+                                                anchorEvent = if (triggerMode == TriggerMode.ROUTINE) anchorEvent else "None",
+                                                anchorTime = fixedTime,
+                                                direction = when (triggerMode) {
+                                                    TriggerMode.FIXED -> "Fixed"
+                                                    TriggerMode.ROUTINE -> direction
+                                                    TriggerMode.CHAINED -> "After"
+                                                },
+                                                offsetMinutes = if (triggerMode == TriggerMode.FIXED) 0 else offsetMinutes,
+                                                parentId = if (isChain) parentId else null,
+                                                isChainStart = !isChain,
+                                                repeatDays = repeatStr.ifBlank { "1,2,3,4,5,6,7" },
+                                                isActive = true
+                                            )
+                                            if (editingId != null) {
+                                                viewModel.repository.updateReminder(toSave)
+                                            } else {
+                                                viewModel.repository.insertReminder(toSave)
+                                            }
+                                            onSaved()
+                                        }
+                                    }
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 54.dp)
+                                .testTag("builder_primary_button"),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text(
+                                text = when (currentStep) {
+                                    0 -> "Next: Choose Timing"
+                                    1 -> "Next: Repeat & Review"
+                                    else -> if (editingId != null) "Save Changes" else "Save Reminder"
+                                },
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StepOneWhat(
+    name: String,
+    onNameChange: (String) -> Unit,
+    nameError: Boolean,
+    type: String,
+    onTypeChange: (String) -> Unit,
+    notes: String,
+    onNotesChange: (String) -> Unit
+) {
+    val suggestions = listOf(
+        "Morning Medicine",
+        "Blood Sugar Check",
+        "BP Pill",
+        "Glass of Water",
+        "Evening Walk"
+    )
+    val categories = listOf("Medical", "Meal", "Hydration", "Lifestyle", "Kids")
+
+    Text(
+        text = "What is this reminder for?",
+        style = MaterialTheme.typography.headlineSmall
+    )
+
+    OutlinedTextField(
+        value = name,
+        onValueChange = onNameChange,
+        label = { Text("Reminder name") },
+        placeholder = { Text("e.g., Metformin 500mg") },
+        isError = nameError,
+        supportingText = if (nameError) {
+            { Text("Please enter a short name for this reminder") }
+        } else null,
+        singleLine = true,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("builder_name_input")
+    )
+
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(suggestions) { suggestion ->
+            AssistChip(
+                onClick = { onNameChange(suggestion) },
+                label = { Text(suggestion) },
+                modifier = Modifier.heightIn(min = 48.dp)
+            )
+        }
+    }
+
+    Text(
+        text = "Category",
+        style = MaterialTheme.typography.titleMedium
+    )
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(categories) { cat ->
+            FilterChip(
+                selected = type == cat,
+                onClick = { onTypeChange(cat) },
+                label = { Text(cat) },
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("builder_category_$cat")
+            )
+        }
+    }
+
+    OutlinedTextField(
+        value = notes,
+        onValueChange = onNotesChange,
+        label = { Text("Helpful note or dosage (optional)") },
+        placeholder = { Text("e.g., Take 1 tablet with warm water") },
+        minLines = 2,
+        maxLines = 4,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("builder_notes_input")
+    )
+}
+
+@Composable
+private fun StepTwoWhen(
+    triggerMode: TriggerMode,
+    onTriggerModeChange: (TriggerMode) -> Unit,
+    fixedTime: String,
+    onPickFixedTime: () -> Unit,
+    anchorEvent: String,
+    onAnchorEventChange: (String) -> Unit,
+    direction: String,
+    onDirectionChange: (String) -> Unit,
+    offsetMinutes: Int,
+    onOffsetChange: (Int) -> Unit,
+    availableParents: List<Reminder>,
+    selectedParentId: Int?,
+    onSelectParent: (Int) -> Unit,
+    prefs: MemoCarePrefsState
+) {
+    val care = LocalMemoCareColors.current
+
+    Text(
+        text = "When should it ring?",
+        style = MaterialTheme.typography.headlineSmall
+    )
+
+    TriggerMode.entries.forEach { mode ->
+        val selected = triggerMode == mode
+        val disabled = mode == TriggerMode.CHAINED && availableParents.isEmpty()
+        CareCard(
+            onClick = if (!disabled) ({ onTriggerModeChange(mode) }) else null,
+            containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer
+            else MaterialTheme.colorScheme.surface,
+            borderColor = if (selected) MaterialTheme.colorScheme.primary else care.cardBorder,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("trigger_mode_${mode.name.lowercase()}")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                RadioButton(
+                    selected = selected,
+                    onClick = if (!disabled) ({ onTriggerModeChange(mode) }) else null,
+                    enabled = !disabled
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = mode.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Confused about fields or how to chain? Tap here for a quick decoder.",
-                        fontSize = scaleFont(11).sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.Black.copy(alpha = 0.8f),
-                        modifier = Modifier.weight(1f)
-                    )
-                    Icon(
-                        imageVector = Icons.Default.ChevronRight,
-                        contentDescription = null,
-                        tint = primaryColor,
-                        modifier = Modifier.size(16.dp)
+                        text = if (disabled) "Add at least one reminder first to chain after it" else mode.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = care.subtleText
                     )
                 }
             }
+        }
+    }
 
-            // Field 1: Name
-            Text("What should we remind you about?", fontSize = scaleFont(14).sp, fontWeight = FontWeight.Bold, color = primaryColor)
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text("Medication / Routine Name (e.g., Paracetamol)") },
-                colors = bentoTextColors,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            // Field 2: Type
-            Text("Category", fontSize = scaleFont(14).sp, fontWeight = FontWeight.Bold, color = primaryColor)
-            Box {
-                OutlinedTextField(
-                    value = type,
-                    onValueChange = {},
-                    readOnly = true,
-                    colors = bentoTextColors,
-                    modifier = Modifier.fillMaxWidth(),
-                    trailingIcon = {
-                        IconButton(onClick = { typeExpanded = true }) {
-                            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
-                        }
-                    }
-                )
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .clickable { typeExpanded = true }
-                )
-                DropdownMenu(expanded = typeExpanded, onDismissRequest = { typeExpanded = false }) {
-                    val categories = listOf("Medical", "Meal", "Lifestyle", "Social", "Kids")
-                    categories.forEach { cat ->
-                        DropdownMenuItem(
-                            text = { Text(cat) },
-                            onClick = {
-                                type = cat
-                                typeExpanded = false
-                            }
-                        )
-                    }
-                }
-            }
-
-            // Field 3: Routine Anchor Link
-            Text("Link to Daily Routine?", fontSize = scaleFont(14).sp, fontWeight = FontWeight.Bold, color = primaryColor)
-            Box {
-                OutlinedTextField(
-                    value = if (anchorEvent == "None") "Independent (Specific Clock Time)" else "Linked to $anchorEvent routine",
-                    onValueChange = {},
-                    readOnly = true,
-                    colors = bentoTextColors,
-                    modifier = Modifier.fillMaxWidth(),
-                    trailingIcon = {
-                        IconButton(onClick = { anchorExpanded = true }) {
-                            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
-                        }
-                    }
-                )
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .clickable { anchorExpanded = true }
-                )
-                DropdownMenu(expanded = anchorExpanded, onDismissRequest = { anchorExpanded = false }) {
-                    val anchors = listOf(
-                        "None" to "Independent (Specific Clock Time)",
-                        "WakeUp" to "Waking Up Time",
-                        "Breakfast" to "Breakfast Time",
-                        "Lunch" to "Lunch Time",
-                        "Dinner" to "Dinner Time",
-                        "Sleep" to "Bedtime"
-                    )
-                    anchors.forEach { (key, label) ->
-                        DropdownMenuItem(
-                            text = { Text(label) },
-                            onClick = {
-                                anchorEvent = key
-                                if (key == "None") {
-                                    direction = "Fixed"
-                                }
-                                anchorExpanded = false
-                            }
-                        )
-                    }
-                }
-            }
-
-            // Offset fields (Only visible if an anchor index is picked)
-            if (anchorEvent != "None") {
+    when (triggerMode) {
+        TriggerMode.FIXED -> {
+            CareCard(onClick = onPickFixedTime, modifier = Modifier.testTag("builder_pick_time_card")) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    OutlinedTextField(
-                        value = offsetMinutes,
-                        onValueChange = { offsetMinutes = it },
-                        label = { Text("How many minutes?") },
-                        colors = bentoTextColors,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Column {
+                        Text("Alarm Time", style = MaterialTheme.typography.bodySmall, color = care.subtleText)
+                        Text(
+                            text = TimeFormatters.formatTime12Hour(fixedTime),
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    FilledTonalButton(
+                        onClick = onPickFixedTime,
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text("Change")
+                    }
+                }
+            }
+        }
 
-                    Box(modifier = Modifier.weight(1f)) {
-                        OutlinedTextField(
-                            value = when (direction) {
-                                "Before" -> "Before routine"
-                                "After" -> "After routine"
-                                else -> "Exactly at routine"
-                            },
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("Timing") },
-                            colors = bentoTextColors,
-                            trailingIcon = {
-                                IconButton(onClick = { directionExpanded = true }) {
-                                    Icon(Icons.Default.ArrowDropDown, contentDescription = null)
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth()
+        TriggerMode.ROUTINE -> {
+            val anchors = listOf(
+                "WakeUp" to "Wake Up",
+                "Breakfast" to "Breakfast",
+                "Lunch" to "Lunch",
+                "Dinner" to "Dinner",
+                "Sleep" to "Bedtime"
+            )
+            Text("Which daily routine?", style = MaterialTheme.typography.titleMedium)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(anchors) { (key, label) ->
+                    FilterChip(
+                        selected = anchorEvent == key,
+                        onClick = { onAnchorEventChange(key) },
+                        label = { Text(label) },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    )
+                }
+            }
+
+            Text("Timing", style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Before" to "Before", "Fixed" to "At Routine", "After" to "After").forEach { (key, label) ->
+                    FilterChip(
+                        selected = direction == key,
+                        onClick = {
+                            onDirectionChange(key)
+                            if (key == "Fixed") onOffsetChange(0)
+                            else if (offsetMinutes == 0) onOffsetChange(15)
+                        },
+                        label = { Text(label) },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    )
+                }
+            }
+
+            if (direction != "Fixed") {
+                Text("How many minutes $direction?", style = MaterialTheme.typography.titleMedium)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(listOf(5, 10, 15, 30, 45, 60)) { mins ->
+                        FilterChip(
+                            selected = offsetMinutes == mins,
+                            onClick = { onOffsetChange(mins) },
+                            label = { Text("${mins} min") },
+                            modifier = Modifier.heightIn(min = 48.dp)
                         )
-                        Box(
+                    }
+                }
+            }
+
+            val baseTime = when (anchorEvent) {
+                "WakeUp" -> prefs.mealWakeup
+                "Breakfast" -> prefs.mealBreakfast
+                "Lunch" -> prefs.mealLunch
+                "Dinner" -> prefs.mealDinner
+                "Sleep" -> prefs.mealSleep
+                else -> "08:00"
+            }
+            val previewTime = computePreviewTime(baseTime, direction, offsetMinutes)
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.primaryContainer
+            ) {
+                Text(
+                    text = "Based on your routine times, this will ring around ${TimeFormatters.formatTime12Hour(previewTime)}.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp)
+                )
+            }
+        }
+
+        TriggerMode.CHAINED -> {
+            Text("Start after which task is marked Done?", style = MaterialTheme.typography.titleMedium)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                availableParents.forEach { parent ->
+                    val chosen = selectedParentId == parent.id
+                    CareCard(
+                        onClick = { onSelectParent(parent.id) },
+                        containerColor = if (chosen) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surface,
+                        borderColor = if (chosen) MaterialTheme.colorScheme.primary else care.cardBorder
+                    ) {
+                        Row(
                             modifier = Modifier
-                                .matchParentSize()
-                                .clickable { directionExpanded = true }
-                        )
-                        DropdownMenu(expanded = directionExpanded, onDismissRequest = { directionExpanded = false }) {
-                            val options = listOf(
-                                "Before" to "Before routine",
-                                "After" to "After routine",
-                                "Fixed" to "Exactly at routine"
-                            )
-                            options.forEach { (key, label) ->
-                                DropdownMenuItem(
-                                    text = { Text(label) },
-                                    onClick = {
-                                        direction = key
-                                        directionExpanded = false
-                                    }
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(selected = chosen, onClick = { onSelectParent(parent.id) })
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column {
+                                Text(parent.name, style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    TimeFormatters.describeSchedule(parent),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = care.subtleText
                                 )
                             }
                         }
                     }
                 }
-            } else {
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(
-                        value = anchorTime,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Select alarm clock time (Tap to select)") },
-                        colors = bentoTextColors,
-                        trailingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.AccessTime,
-                                contentDescription = "Select Time",
-                                tint = primaryColor
-                            )
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .clickable {
-                                showTimePickerDialog(context, anchorTime) { selectedTime ->
-                                    anchorTime = selectedTime
-                                }
-                            }
+            }
+
+            Text("Wait how long after it's done?", style = MaterialTheme.typography.titleMedium)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(listOf(5, 10, 15, 30, 45, 60)) { mins ->
+                    FilterChip(
+                        selected = offsetMinutes == mins,
+                        onClick = { onOffsetChange(mins) },
+                        label = { Text("${mins} min") },
+                        modifier = Modifier.heightIn(min = 48.dp)
                     )
                 }
             }
-
-            HorizontalDivider()
-
-            // Field 4: Connected Reminder Chain mapping (DAG)
-            Text("Step-by-Step Task Ordering", fontSize = scaleFont(14).sp, fontWeight = FontWeight.Bold, color = primaryColor)
-            Text("Should this task wait until you mark another medicine as finished first?", fontSize = scaleFont(11).sp, color = Color.Gray)
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = if (isChainStart) "Starts by itself (Independent)" else "Waits for another task (Linked)",
-                    fontSize = scaleFont(12).sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Switch(
-                    checked = !isChainStart,
-                    onCheckedChange = { isChainStart = !it }
-                )
-            }
-
-            if (!isChainStart) {
-                val availableParents = allReminders.filter { it.id != editingReminderId }
-                Box {
-                    OutlinedTextField(
-                        value = availableParents.find { it.id == parentId }?.name ?: "Tap to choose which task to wait for",
-                        onValueChange = {},
-                        readOnly = true,
-                        colors = bentoTextColors,
-                        modifier = Modifier.fillMaxWidth(),
-                        trailingIcon = {
-                            IconButton(onClick = { parentExpanded = true }) {
-                                Icon(Icons.Default.ArrowDropDown, contentDescription = null)
-                            }
-                        }
-                    )
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .clickable { parentExpanded = true }
-                    )
-                    DropdownMenu(expanded = parentExpanded, onDismissRequest = { parentExpanded = false }) {
-                        if (availableParents.isEmpty()) {
-                            DropdownMenuItem(text = { Text("No other steps available") }, onClick = {})
-                        }
-                        availableParents.forEach { p ->
-                            DropdownMenuItem(
-                                text = { Text(p.name) },
-                                onClick = {
-                                    parentId = p.id
-                                    parentExpanded = false
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-
-            Divider()
-
-            // Field 5: Dosage / Instruction Notes
-            Text("Dosage / Core Instruction Note", fontSize = scaleFont(14).sp, fontWeight = FontWeight.Bold, color = primaryColor)
-            OutlinedTextField(
-                value = notes,
-                onValueChange = { notes = it },
-                label = { Text("e.g. Take 1 tablet, with a glass of water") },
-                colors = bentoTextColors,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Spacer(modifier = Modifier.height(40.dp))
         }
     }
 }
 
-private fun showTimePickerDialog(
-    context: android.content.Context,
-    initialTime: String,
-    onTimeSelected: (String) -> Unit
+@Composable
+private fun StepThreeReview(
+    name: String,
+    type: String,
+    notes: String,
+    triggerMode: TriggerMode,
+    fixedTime: String,
+    anchorEvent: String,
+    direction: String,
+    offsetMinutes: Int,
+    parentName: String?,
+    selectedDays: Set<Int>,
+    onSelectedDaysChange: (Set<Int>) -> Unit
 ) {
-    val parts = initialTime.split(":")
-    val calendar = java.util.Calendar.getInstance()
-    val hour = parts.getOrNull(0)?.toIntOrNull() ?: calendar.get(java.util.Calendar.HOUR_OF_DAY)
-    val minute = parts.getOrNull(1)?.toIntOrNull() ?: calendar.get(java.util.Calendar.MINUTE)
+    val care = LocalMemoCareColors.current
+    val allDays = setOf(
+        Calendar.SUNDAY, Calendar.MONDAY, Calendar.TUESDAY,
+        Calendar.WEDNESDAY, Calendar.THURSDAY, Calendar.FRIDAY, Calendar.SATURDAY
+    )
+    val weekdays = setOf(
+        Calendar.MONDAY, Calendar.TUESDAY, Calendar.WEDNESDAY, Calendar.THURSDAY, Calendar.FRIDAY
+    )
+    val weekends = setOf(Calendar.SATURDAY, Calendar.SUNDAY)
 
-    android.app.TimePickerDialog(
-        context,
-        { _, h, m ->
-            val formattedTime = String.format(java.util.Locale.US, "%02d:%02d", h, m)
-            onTimeSelected(formattedTime)
-        },
-        hour,
-        minute,
-        true
-    ).show()
+    Text("Which days should it repeat?", style = MaterialTheme.typography.headlineSmall)
+
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(
+            selected = selectedDays == allDays,
+            onClick = { onSelectedDaysChange(allDays) },
+            label = { Text("Every Day") },
+            modifier = Modifier.heightIn(min = 48.dp)
+        )
+        FilterChip(
+            selected = selectedDays == weekdays,
+            onClick = { onSelectedDaysChange(weekdays) },
+            label = { Text("Weekdays") },
+            modifier = Modifier.heightIn(min = 48.dp)
+        )
+        FilterChip(
+            selected = selectedDays == weekends,
+            onClick = { onSelectedDaysChange(weekends) },
+            label = { Text("Weekends") },
+            modifier = Modifier.heightIn(min = 48.dp)
+        )
+    }
+
+    // Individual Calendar.DAY_OF_WEEK buttons (Sun=1..Sat=7)
+    val dayButtons = listOf(
+        Calendar.SUNDAY to "S",
+        Calendar.MONDAY to "M",
+        Calendar.TUESDAY to "T",
+        Calendar.WEDNESDAY to "W",
+        Calendar.THURSDAY to "T",
+        Calendar.FRIDAY to "F",
+        Calendar.SATURDAY to "S"
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        dayButtons.forEach { (dow, shortLabel) ->
+            val picked = selectedDays.contains(dow)
+            Surface(
+                onClick = {
+                    val next = selectedDays.toMutableSet()
+                    if (picked && next.size > 1) next.remove(dow) else next.add(dow)
+                    onSelectedDaysChange(next)
+                },
+                shape = CircleShape,
+                color = if (picked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                border = if (care.isHighContrast) BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline) else null,
+                modifier = Modifier
+                    .size(44.dp)
+                    .testTag("repeat_day_$dow")
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = shortLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = if (picked) MaterialTheme.colorScheme.onPrimary
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+
+    // Plain-English Summary Card
+    val scheduleText = when (triggerMode) {
+        TriggerMode.FIXED -> "at ${TimeFormatters.formatTime12Hour(fixedTime)}"
+        TriggerMode.ROUTINE -> {
+            val anchor = TimeFormatters.anchorLabel(anchorEvent)
+            when (direction) {
+                "Before" -> "$offsetMinutes minutes before $anchor"
+                "After" -> "$offsetMinutes minutes after $anchor"
+                else -> "at $anchor"
+            }
+        }
+        TriggerMode.CHAINED -> "$offsetMinutes minutes after \"${parentName ?: "previous task"}\" is marked Done"
+    }
+    val repeatText = TimeFormatters.formatRepeatDays(selectedDays.sorted().joinToString(","))
+
+    CareCard(
+        containerColor = MaterialTheme.colorScheme.primaryContainer,
+        borderColor = MaterialTheme.colorScheme.primary
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Verified,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                Text(
+                    text = "Summary",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
+            Text(
+                text = "\"${name.trim()}\" ($type) will ring $scheduleText — $repeatText.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+            if (notes.isNotBlank()) {
+                Text(
+                    text = "Note: ${notes.trim()}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
+        }
+    }
+}
+
+private fun computePreviewTime(base24: String, direction: String, offsetMinutes: Int): String {
+    val parts = base24.split(":")
+    if (parts.size != 2) return base24
+    val h = parts[0].toIntOrNull() ?: 8
+    val m = parts[1].toIntOrNull() ?: 0
+    val cal = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, h)
+        set(Calendar.MINUTE, m)
+    }
+    when (direction) {
+        "Before" -> cal.add(Calendar.MINUTE, -offsetMinutes)
+        "After" -> cal.add(Calendar.MINUTE, offsetMinutes)
+    }
+    return String.format(Locale.US, "%02d:%02d", cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
 }
