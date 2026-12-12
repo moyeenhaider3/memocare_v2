@@ -180,10 +180,11 @@ class BillingManager private constructor(private val context: Context) {
                 .setProductList(productList)
                 .build()
 
-            billingClient?.queryProductDetailsAsync(params) { billingResult, productDetailsList ->
+            billingClient?.queryProductDetailsAsync(params) { billingResult, queryProductDetailsResult ->
                 try {
                     if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
-                        val premiumDetails = productDetailsList?.firstOrNull { it.productId == PRODUCT_PREMIUM_MONTHLY }
+                        val premiumDetails = queryProductDetailsResult.productDetailsList
+                            .firstOrNull { it.productId == PRODUCT_PREMIUM_MONTHLY }
                         _productDetails.value = premiumDetails
                         Log.d(TAG, "Successfully query ProductDetails: $premiumDetails")
                     } else {
