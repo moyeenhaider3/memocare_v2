@@ -18,6 +18,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.data.ReminderRepository
 import com.example.ui.components.CareCard
+import com.example.ui.components.CtaButtonContent
+import com.example.ui.components.CtaButtonDefaults
+import com.example.ui.components.CtaTextTier
 import com.example.ui.theme.LocalMemoCareColors
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -96,9 +99,9 @@ fun MemoCareGuideScreen(
                 )
 
                 GuideConceptCard(
-                    icon = Icons.Rounded.MarkEmailRead,
-                    title = "3. Quiet Caregiver Email Alerts",
-                    body = "Add a family helper's email in Settings. If a reminder is skipped or goes unanswered, MemoCare quietly sends them a brief email with the time and reason—without interrupting the person taking medicine."
+                    icon = Icons.Rounded.Diversity1,
+                    title = "3. Live Family Care Circle",
+                    body = "Share your 6-character Care Circle code from Settings with a loved one. They sign in on their own Google account, choose Caregiver Mode, and enter the code to see live progress, receive skipped or missed dose alerts, and adjust routines remotely."
                 )
 
                 Text(
@@ -212,11 +215,14 @@ private fun GuideExampleCard(
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
                     .testTag(tag),
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = CtaButtonDefaults.StandardPadding
             ) {
-                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(buttonLabel)
+                CtaButtonContent(
+                    text = buttonLabel,
+                    leadingIcon = Icons.Rounded.Add,
+                    tier = CtaTextTier.PRIMARY
+                )
             }
         }
     }

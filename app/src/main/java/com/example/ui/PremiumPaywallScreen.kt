@@ -24,7 +24,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.billing.BillingManager
+import com.example.ui.components.AutoFitCtaText
 import com.example.ui.components.CareCard
+import com.example.ui.components.CtaButtonDefaults
+import com.example.ui.components.CtaTextTier
 import com.example.ui.theme.LocalMemoCareColors
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -210,9 +213,10 @@ fun PremiumPaywallScreen(
                             .fillMaxWidth()
                             .heightIn(min = 56.dp)
                             .testTag("paywall_start_trial_button"),
-                        shape = RoundedCornerShape(16.dp)
+                        shape = RoundedCornerShape(16.dp),
+                        contentPadding = CtaButtonDefaults.StandardPadding
                     ) {
-                        Text("Start 30-Day Free Trial", style = MaterialTheme.typography.titleMedium)
+                        AutoFitCtaText(text = "Start 30-Day Free Trial", tier = CtaTextTier.PRIMARY)
                     }
 
                     TextButton(
@@ -220,9 +224,10 @@ fun PremiumPaywallScreen(
                             billingManager.updateSubscriptionState(true)
                             Toast.makeText(context, "Subscription restored", Toast.LENGTH_SHORT).show()
                         },
-                        modifier = Modifier.testTag("paywall_restore_button")
+                        modifier = Modifier.testTag("paywall_restore_button"),
+                        contentPadding = CtaButtonDefaults.CompactPadding
                     ) {
-                        Text("Restore Purchases")
+                        AutoFitCtaText(text = "Restore Purchases", tier = CtaTextTier.COMPACT)
                     }
                 }
 

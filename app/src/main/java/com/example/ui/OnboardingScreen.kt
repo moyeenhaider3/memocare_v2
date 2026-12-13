@@ -23,7 +23,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.ui.components.AutoFitCtaText
 import com.example.ui.components.CareCard
+import com.example.ui.components.CtaButtonDefaults
+import com.example.ui.components.CtaTextTier
 import com.example.ui.theme.LocalMemoCareColors
 import com.example.ui.theme.MemoCareThemeMode
 import com.example.util.TimeFormatters
@@ -84,9 +87,10 @@ fun OnboardingScreen(
                             viewModel.completeOnboarding()
                             onComplete()
                         },
-                        modifier = Modifier.testTag("onboarding_skip_all")
+                        modifier = Modifier.testTag("onboarding_skip_all"),
+                        contentPadding = CtaButtonDefaults.TightPadding
                     ) {
-                        Text("Skip")
+                        AutoFitCtaText(text = "Skip", tier = CtaTextTier.COMPACT)
                     }
                 }
 
@@ -229,12 +233,13 @@ fun OnboardingScreen(
                                         shape = SegmentedButtonDefaults.itemShape(idx, MemoCareThemeMode.entries.size),
                                         modifier = Modifier.heightIn(min = 48.dp)
                                     ) {
-                                        Text(
-                                            when (mode) {
+                                        AutoFitCtaText(
+                                            text = when (mode) {
                                                 MemoCareThemeMode.WARM_LIGHT -> "Light"
                                                 MemoCareThemeMode.WARM_NIGHT -> "Night"
                                                 MemoCareThemeMode.HIGH_CONTRAST -> "Contrast"
-                                            }
+                                            },
+                                            tier = CtaTextTier.COMPACT
                                         )
                                     }
                                 }
@@ -250,7 +255,7 @@ fun OnboardingScreen(
                                         shape = SegmentedButtonDefaults.itemShape(idx, sizes.size),
                                         modifier = Modifier.heightIn(min = 48.dp)
                                     ) {
-                                        Text(label)
+                                        AutoFitCtaText(text = label, tier = CtaTextTier.COMPACT)
                                     }
                                 }
                             }
@@ -308,9 +313,10 @@ fun OnboardingScreen(
                             modifier = Modifier
                                 .heightIn(min = 54.dp)
                                 .testTag("onboarding_back_button"),
-                            shape = RoundedCornerShape(14.dp)
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = CtaButtonDefaults.CompactPadding
                         ) {
-                            Text("Back")
+                            AutoFitCtaText(text = "Back", tier = CtaTextTier.PRIMARY)
                         }
                     }
 
@@ -335,15 +341,16 @@ fun OnboardingScreen(
                             .weight(1f)
                             .heightIn(min = 54.dp)
                             .testTag("onboarding_next_button"),
-                        shape = RoundedCornerShape(14.dp)
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = CtaButtonDefaults.StandardPadding
                     ) {
-                        Text(
+                        AutoFitCtaText(
                             text = when (step) {
                                 0 -> "Get Started"
                                 1 -> "Continue"
                                 else -> "Start Using MemoCare"
                             },
-                            style = MaterialTheme.typography.titleMedium
+                            tier = CtaTextTier.PRIMARY
                         )
                     }
                 }

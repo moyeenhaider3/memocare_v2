@@ -36,7 +36,11 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.widget.Toast
 import com.example.billing.BillingManager
+import com.example.ui.components.AutoFitCtaText
 import com.example.ui.components.CareCard
+import com.example.ui.components.CtaButtonContent
+import com.example.ui.components.CtaButtonDefaults
+import com.example.ui.components.CtaTextTier
 import com.example.ui.theme.LocalMemoCareColors
 import com.example.ui.theme.MemoCareThemeMode
 import com.example.util.TimeFormatters
@@ -115,7 +119,7 @@ fun SettingsScreen(
 
                 SettingsSectionCard(title = "Care Circle & Family Sync", icon = Icons.Rounded.Diversity1) {
                     Text(
-                        text = "Share this 6-character code with trusted family members so they can monitor missed/skipped alerts and help manage routines from MemoCare.",
+                        text = "Share this 6-character code with a trusted family member. They enter it from their own Google account in Caregiver Mode to monitor missed or skipped alerts and help manage routines.",
                         style = MaterialTheme.typography.bodySmall,
                         color = care.subtleText
                     )
@@ -162,12 +166,16 @@ fun SettingsScreen(
                                     enabled = inviteCode.isNotBlank(),
                                     modifier = Modifier
                                         .weight(1f)
+                                        .heightIn(min = 48.dp)
                                         .testTag("settings_copy_code_button"),
-                                    shape = RoundedCornerShape(12.dp)
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = CtaButtonDefaults.CompactPadding
                                 ) {
-                                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Copy")
+                                    CtaButtonContent(
+                                        text = "Copy",
+                                        leadingIcon = Icons.Rounded.ContentCopy,
+                                        tier = CtaTextTier.COMPACT
+                                    )
                                 }
                                 Button(
                                     onClick = {
@@ -183,22 +191,29 @@ fun SettingsScreen(
                                     enabled = inviteCode.isNotBlank(),
                                     modifier = Modifier
                                         .weight(1f)
+                                        .heightIn(min = 48.dp)
                                         .testTag("settings_share_code_button"),
-                                    shape = RoundedCornerShape(12.dp)
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = CtaButtonDefaults.CompactPadding
                                 ) {
-                                    Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Share")
+                                    CtaButtonContent(
+                                        text = "Share",
+                                        leadingIcon = Icons.Rounded.Share,
+                                        tier = CtaTextTier.COMPACT
+                                    )
                                 }
                             }
                             TextButton(
                                 onClick = { viewModel.regenerateCareCircleCode() },
                                 enabled = !careCircleBusy,
-                                modifier = Modifier.testTag("settings_regenerate_code_button")
+                                modifier = Modifier.testTag("settings_regenerate_code_button"),
+                                contentPadding = CtaButtonDefaults.CompactPadding
                             ) {
-                                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Generate New Code")
+                                CtaButtonContent(
+                                    text = "Generate New Code",
+                                    leadingIcon = Icons.Rounded.Refresh,
+                                    tier = CtaTextTier.COMPACT
+                                )
                             }
                         }
                     }
@@ -236,9 +251,14 @@ fun SettingsScreen(
                                 }
                                 TextButton(
                                     onClick = { viewModel.removeCaregiver(cgUid, cgName) },
-                                    enabled = !careCircleBusy
+                                    enabled = !careCircleBusy,
+                                    contentPadding = CtaButtonDefaults.TightPadding
                                 ) {
-                                    Text("Remove", color = care.skipped)
+                                    AutoFitCtaText(
+                                        text = "Remove",
+                                        tier = CtaTextTier.COMPACT,
+                                        color = care.skipped
+                                    )
                                 }
                             }
                         }
@@ -275,11 +295,12 @@ fun SettingsScreen(
                         enabled = !careCircleBusy,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 48.dp)
+                            .heightIn(min = 50.dp)
                             .testTag("settings_save_profile_button"),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = CtaButtonDefaults.StandardPadding
                     ) {
-                        Text("Save Care Circle Profile")
+                        AutoFitCtaText(text = "Save Care Circle Profile", tier = CtaTextTier.PRIMARY)
                     }
                 }
             }
@@ -298,14 +319,13 @@ fun SettingsScreen(
                                     .heightIn(min = 48.dp)
                                     .testTag("settings_theme_${mode.prefValue}")
                             ) {
-                                Text(
+                                AutoFitCtaText(
                                     text = when (mode) {
                                         MemoCareThemeMode.WARM_LIGHT -> "Light"
                                         MemoCareThemeMode.WARM_NIGHT -> "Night"
                                         MemoCareThemeMode.HIGH_CONTRAST -> "Contrast"
                                     },
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    tier = CtaTextTier.COMPACT
                                 )
                             }
                         }
@@ -323,7 +343,7 @@ fun SettingsScreen(
                                     .heightIn(min = 48.dp)
                                     .testTag("settings_text_size_${shortLabel.lowercase()}")
                             ) {
-                                Text(shortLabel, maxLines = 1)
+                                AutoFitCtaText(text = shortLabel, tier = CtaTextTier.COMPACT)
                             }
                         }
                     }
@@ -585,11 +605,14 @@ fun SettingsScreen(
                             .fillMaxWidth()
                             .heightIn(min = 50.dp)
                             .testTag("settings_preview_alert_button"),
-                        shape = RoundedCornerShape(14.dp)
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = CtaButtonDefaults.StandardPadding
                     ) {
-                        Icon(Icons.Rounded.PlayCircle, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Preview Alert Screen & Voice")
+                        CtaButtonContent(
+                            text = "Preview Alert Screen & Voice",
+                            leadingIcon = Icons.Rounded.PlayCircle,
+                            tier = CtaTextTier.PRIMARY
+                        )
                     }
                 }
             }
@@ -622,9 +645,13 @@ fun SettingsScreen(
                             }
                             TextButton(
                                 onClick = onOpenPaywall,
-                                modifier = Modifier.testTag("settings_open_paywall_button")
+                                modifier = Modifier.testTag("settings_open_paywall_button"),
+                                contentPadding = CtaButtonDefaults.TightPadding
                             ) {
-                                Text(if (isSubscribed) "Manage" else "Explore")
+                                AutoFitCtaText(
+                                    text = if (isSubscribed) "Manage" else "Explore",
+                                    tier = CtaTextTier.COMPACT
+                                )
                             }
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
@@ -633,35 +660,45 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
-                                .testTag("settings_open_guide_button")
+                                .testTag("settings_open_guide_button"),
+                            contentPadding = CtaButtonDefaults.StandardPadding
                         ) {
-                            Icon(Icons.Rounded.MenuBook, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Open Caregiver Guide")
+                            CtaButtonContent(
+                                text = "Open Caregiver Guide",
+                                leadingIcon = Icons.Rounded.MenuBook,
+                                tier = CtaTextTier.PRIMARY
+                            )
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
                         FilledTonalButton(
                             onClick = onSwitchToCaregiverMode,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 48.dp)
+                                .heightIn(min = 50.dp)
                                 .testTag("settings_switch_to_caregiver_button"),
-                            shape = RoundedCornerShape(14.dp)
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = CtaButtonDefaults.StandardPadding
                         ) {
-                            Icon(Icons.Rounded.SwapHoriz, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Switch to Caregiver Mode")
+                            CtaButtonContent(
+                                text = "Switch to Caregiver Mode",
+                                leadingIcon = Icons.Rounded.SwapHoriz,
+                                tier = CtaTextTier.PRIMARY
+                            )
                         }
                         TextButton(
                             onClick = onSignOut,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
-                                .testTag("settings_sign_out_button")
+                                .testTag("settings_sign_out_button"),
+                            contentPadding = CtaButtonDefaults.StandardPadding
                         ) {
-                            Icon(Icons.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Sign Out")
+                            CtaButtonContent(
+                                text = "Sign Out",
+                                leadingIcon = Icons.Rounded.Logout,
+                                tier = CtaTextTier.COMPACT,
+                                iconSize = 18.dp
+                            )
                         }
                     }
                 }
@@ -770,8 +807,11 @@ private fun ReliabilityRow(
                 fontWeight = FontWeight.Bold
             )
         } else {
-            TextButton(onClick = onAction) {
-                Text("Enable")
+            TextButton(
+                onClick = onAction,
+                contentPadding = CtaButtonDefaults.TightPadding
+            ) {
+                AutoFitCtaText(text = "Enable", tier = CtaTextTier.COMPACT)
             }
         }
     }

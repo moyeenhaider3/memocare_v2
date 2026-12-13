@@ -23,7 +23,11 @@ import androidx.compose.ui.unit.dp
 import com.example.firebase.CareCircleConstants
 import com.example.firebase.CaregiverAlert
 import com.example.firebase.LiveSummaryItem
+import com.example.ui.components.AutoFitCtaText
 import com.example.ui.components.CareCard
+import com.example.ui.components.CtaButtonContent
+import com.example.ui.components.CtaButtonDefaults
+import com.example.ui.components.CtaTextTier
 import com.example.ui.components.StatusPill
 import com.example.ui.components.categoryIcon
 import com.example.ui.components.categoryTint
@@ -241,38 +245,53 @@ fun CaregiverOverviewTab(
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Button(
                                 onClick = onCallPatient,
                                 modifier = Modifier
                                     .weight(1f)
+                                    .heightIn(min = 48.dp)
                                     .testTag("overview_urgent_call"),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = CtaButtonDefaults.TightPadding
                             ) {
-                                Icon(Icons.Rounded.Call, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Call")
+                                CtaButtonContent(
+                                    text = "Call",
+                                    leadingIcon = Icons.Rounded.Call,
+                                    tier = CtaTextTier.COMPACT
+                                )
                             }
                             OutlinedButton(
                                 onClick = onOpenSendNote,
                                 modifier = Modifier
                                     .weight(1f)
+                                    .heightIn(min = 48.dp)
                                     .testTag("overview_urgent_note"),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = CtaButtonDefaults.TightPadding
                             ) {
-                                Icon(Icons.Rounded.ChatBubbleOutline, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Note")
+                                CtaButtonContent(
+                                    text = "Note",
+                                    leadingIcon = Icons.Rounded.ChatBubbleOutline,
+                                    tier = CtaTextTier.COMPACT
+                                )
                             }
                             TextButton(
                                 onClick = {
                                     if (unreadAlerts.size == 1) onAcknowledgeAlert(latest.id)
                                     else onOpenAlerts()
                                 },
-                                modifier = Modifier.testTag("overview_urgent_review")
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("overview_urgent_review"),
+                                contentPadding = CtaButtonDefaults.TightPadding
                             ) {
-                                Text(if (unreadAlerts.size == 1) "Reviewed" else "View All")
+                                AutoFitCtaText(
+                                    text = if (unreadAlerts.size == 1) "Reviewed" else "View All",
+                                    tier = CtaTextTier.COMPACT
+                                )
                             }
                         }
                     }
@@ -342,11 +361,15 @@ fun CaregiverOverviewTab(
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
                                 .testTag("overview_call_button"),
-                            shape = RoundedCornerShape(14.dp)
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = CtaButtonDefaults.CompactPadding
                         ) {
-                            Icon(Icons.Rounded.Call, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Call")
+                            CtaButtonContent(
+                                text = "Call",
+                                leadingIcon = Icons.Rounded.Call,
+                                tier = CtaTextTier.COMPACT,
+                                iconSize = 18.dp
+                            )
                         }
                         FilledTonalButton(
                             onClick = onOpenSendNote,
@@ -354,11 +377,15 @@ fun CaregiverOverviewTab(
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
                                 .testTag("overview_send_note_button"),
-                            shape = RoundedCornerShape(14.dp)
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = CtaButtonDefaults.CompactPadding
                         ) {
-                            Icon(Icons.Rounded.VolunteerActivism, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Send Note")
+                            CtaButtonContent(
+                                text = "Send Note",
+                                leadingIcon = Icons.Rounded.VolunteerActivism,
+                                tier = CtaTextTier.COMPACT,
+                                iconSize = 18.dp
+                            )
                         }
                     }
 
@@ -535,9 +562,10 @@ fun CaregiverAlertsTab(
                 if (unreadCount > 0) {
                     TextButton(
                         onClick = onAcknowledgeAll,
-                        modifier = Modifier.testTag("alerts_mark_all_read")
+                        modifier = Modifier.testTag("alerts_mark_all_read"),
+                        contentPadding = CtaButtonDefaults.TightPadding
                     ) {
-                        Text("Mark all read")
+                        AutoFitCtaText(text = "Mark all read", tier = CtaTextTier.COMPACT)
                     }
                 }
             }
@@ -688,32 +716,47 @@ private fun AlertDetailCard(
             } else {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     FilledTonalButton(
                         onClick = onCall,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp)
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = CtaButtonDefaults.TightPadding
                     ) {
-                        Icon(Icons.Rounded.Call, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Call")
+                        CtaButtonContent(
+                            text = "Call",
+                            leadingIcon = Icons.Rounded.Call,
+                            tier = CtaTextTier.COMPACT
+                        )
                     }
                     OutlinedButton(
                         onClick = onSendNote,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp)
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = CtaButtonDefaults.TightPadding
                     ) {
-                        Icon(Icons.Rounded.ChatBubbleOutline, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Note")
+                        CtaButtonContent(
+                            text = "Note",
+                            leadingIcon = Icons.Rounded.ChatBubbleOutline,
+                            tier = CtaTextTier.COMPACT
+                        )
                     }
                     Button(
                         onClick = onMarkReviewed,
-                        modifier = Modifier.testTag("alert_mark_reviewed_${alert.id}"),
-                        shape = RoundedCornerShape(12.dp)
+                        modifier = Modifier
+                            .weight(1.1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("alert_mark_reviewed_${alert.id}"),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = CtaButtonDefaults.TightPadding
                     ) {
-                        Text("Reviewed")
+                        AutoFitCtaText(text = "Reviewed", tier = CtaTextTier.COMPACT)
                     }
                 }
             }

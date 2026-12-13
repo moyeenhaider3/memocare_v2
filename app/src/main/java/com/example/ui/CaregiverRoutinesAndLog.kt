@@ -24,7 +24,11 @@ import androidx.compose.ui.unit.dp
 import com.example.data.ConfirmationLog
 import com.example.firebase.CareCircleConstants
 import com.example.firebase.SyncedReminder
+import com.example.ui.components.AutoFitCtaText
 import com.example.ui.components.CareCard
+import com.example.ui.components.CtaButtonContent
+import com.example.ui.components.CtaButtonDefaults
+import com.example.ui.components.CtaTextTier
 import com.example.ui.components.StatusPill
 import com.example.ui.components.categoryIcon
 import com.example.ui.components.categoryTint
@@ -100,11 +104,15 @@ fun CaregiverRoutinesTab(
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("caregiver_add_routine_button"),
-                    shape = RoundedCornerShape(14.dp)
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = CtaButtonDefaults.CompactPadding
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Add")
+                    CtaButtonContent(
+                        text = "Add",
+                        leadingIcon = Icons.Rounded.Add,
+                        tier = CtaTextTier.COMPACT,
+                        iconSize = 18.dp
+                    )
                 }
             }
         }
@@ -280,11 +288,19 @@ fun CaregiverRoutinesTab(
                         onDeleteReminder(target)
                         deletingReminder = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = careColors.skipped)
-                ) { Text("Remove") }
+                    colors = ButtonDefaults.buttonColors(containerColor = careColors.skipped),
+                    contentPadding = CtaButtonDefaults.CompactPadding
+                ) {
+                    AutoFitCtaText(text = "Remove", tier = CtaTextTier.COMPACT)
+                }
             },
             dismissButton = {
-                TextButton(onClick = { deletingReminder = null }) { Text("Cancel") }
+                TextButton(
+                    onClick = { deletingReminder = null },
+                    contentPadding = CtaButtonDefaults.TightPadding
+                ) {
+                    AutoFitCtaText(text = "Cancel", tier = CtaTextTier.COMPACT)
+                }
             }
         )
     }
@@ -301,16 +317,22 @@ private fun MealTimeChip(
     val time24 = String.format(Locale.US, "%02d:%02d", hour, minute)
     OutlinedButton(
         onClick = onClick,
-        modifier = modifier,
+        modifier = modifier.heightIn(min = 56.dp),
         shape = RoundedCornerShape(14.dp),
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
+        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(label, style = MaterialTheme.typography.labelSmall)
-            Text(
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            AutoFitCtaText(
+                text = label,
+                tier = CtaTextTier.COMPACT,
+                color = LocalMemoCareColors.current.subtleText
+            )
+            AutoFitCtaText(
                 text = TimeFormatters.formatTime12Hour(time24),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold
+                tier = CtaTextTier.COMPACT
             )
         }
     }
@@ -541,12 +563,18 @@ private fun RemoteReminderEditorDialog(
                                     anchorTime = String.format(Locale.US, "%02d:%02d", pickedH, pickedM)
                                 }, h, m, false).show()
                             },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = CtaButtonDefaults.CompactPadding
                         ) {
-                            Icon(Icons.Rounded.Schedule, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Time: ${TimeFormatters.formatTime12Hour(anchorTime)}")
+                            CtaButtonContent(
+                                text = "Time: ${TimeFormatters.formatTime12Hour(anchorTime)}",
+                                leadingIcon = Icons.Rounded.Schedule,
+                                tier = CtaTextTier.COMPACT,
+                                iconSize = 18.dp
+                            )
                         }
                     } else {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -564,8 +592,18 @@ private fun RemoteReminderEditorDialog(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text("Offset: $delayMinutes min", modifier = Modifier.weight(1f))
-                                OutlinedButton(onClick = { delayMinutes = (delayMinutes - 5).coerceAtLeast(5) }) { Text("-5") }
-                                OutlinedButton(onClick = { delayMinutes = (delayMinutes + 5).coerceAtMost(180) }) { Text("+5") }
+                                OutlinedButton(
+                                    onClick = { delayMinutes = (delayMinutes - 5).coerceAtLeast(5) },
+                                    contentPadding = CtaButtonDefaults.TightPadding
+                                ) {
+                                    AutoFitCtaText(text = "-5", tier = CtaTextTier.COMPACT)
+                                }
+                                OutlinedButton(
+                                    onClick = { delayMinutes = (delayMinutes + 5).coerceAtMost(180) },
+                                    contentPadding = CtaButtonDefaults.TightPadding
+                                ) {
+                                    AutoFitCtaText(text = "+5", tier = CtaTextTier.COMPACT)
+                                }
                             }
                         }
                     }
@@ -583,8 +621,18 @@ private fun RemoteReminderEditorDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text("Wait: $delayMinutes min", modifier = Modifier.weight(1f))
-                        OutlinedButton(onClick = { delayMinutes = (delayMinutes - 5).coerceAtLeast(5) }) { Text("-5") }
-                        OutlinedButton(onClick = { delayMinutes = (delayMinutes + 5).coerceAtMost(240) }) { Text("+5") }
+                        OutlinedButton(
+                            onClick = { delayMinutes = (delayMinutes - 5).coerceAtLeast(5) },
+                            contentPadding = CtaButtonDefaults.TightPadding
+                        ) {
+                            AutoFitCtaText(text = "-5", tier = CtaTextTier.COMPACT)
+                        }
+                        OutlinedButton(
+                            onClick = { delayMinutes = (delayMinutes + 5).coerceAtMost(240) },
+                            contentPadding = CtaButtonDefaults.TightPadding
+                        ) {
+                            AutoFitCtaText(text = "+5", tier = CtaTextTier.COMPACT)
+                        }
                     }
                 }
 
@@ -604,13 +652,19 @@ private fun RemoteReminderEditorDialog(
                     onSave(title, category, isAnchor, anchorEvent, direction, anchorTime, parentSyncId, effectiveDelay, notes)
                 },
                 enabled = title.trim().isNotBlank(),
-                modifier = Modifier.testTag("remote_reminder_save_button")
+                modifier = Modifier.testTag("remote_reminder_save_button"),
+                contentPadding = CtaButtonDefaults.CompactPadding
             ) {
-                Text("Save & Sync")
+                AutoFitCtaText(text = "Save & Sync", tier = CtaTextTier.COMPACT)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(
+                onClick = onDismiss,
+                contentPadding = CtaButtonDefaults.TightPadding
+            ) {
+                AutoFitCtaText(text = "Cancel", tier = CtaTextTier.COMPACT)
+            }
         }
     )
 }
@@ -709,11 +763,14 @@ fun CaregiverLogAndSettingsTab(
                             .fillMaxWidth()
                             .heightIn(min = 50.dp)
                             .testTag("caregiver_share_pdf_button"),
-                        shape = RoundedCornerShape(14.dp)
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = CtaButtonDefaults.StandardPadding
                     ) {
-                        Icon(Icons.Rounded.PictureAsPdf, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Share Doctor PDF (${filteredLogs.size} logs)")
+                        CtaButtonContent(
+                            text = "Share Doctor PDF (${filteredLogs.size} logs)",
+                            leadingIcon = Icons.Rounded.PictureAsPdf,
+                            tier = CtaTextTier.PRIMARY
+                        )
                     }
                 }
             }
@@ -785,24 +842,38 @@ fun CaregiverLogAndSettingsTab(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
 
                     Text("Appearance", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MemoCareThemeMode.entries.forEach { mode ->
-                            FilterChip(
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        MemoCareThemeMode.entries.forEachIndexed { idx, mode ->
+                            SegmentedButton(
                                 selected = themeMode == mode,
                                 onClick = { onThemeModeChange(mode) },
-                                label = { Text(mode.label, maxLines = 1) }
-                            )
+                                shape = SegmentedButtonDefaults.itemShape(idx, MemoCareThemeMode.entries.size),
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                AutoFitCtaText(
+                                    text = when (mode) {
+                                        MemoCareThemeMode.WARM_LIGHT -> "Light"
+                                        MemoCareThemeMode.WARM_NIGHT -> "Night"
+                                        MemoCareThemeMode.HIGH_CONTRAST -> "Contrast"
+                                    },
+                                    tier = CtaTextTier.COMPACT
+                                )
+                            }
                         }
                     }
 
                     Text("Text Size", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("Medium", "Large", "Extra Large").forEach { sz ->
-                            FilterChip(
-                                selected = textSizePref == sz,
-                                onClick = { onTextSizeChange(sz) },
-                                label = { Text(sz) }
-                            )
+                    val textSizes = listOf("Medium" to "Medium", "Large" to "Large", "Extra Large" to "XL")
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        textSizes.forEachIndexed { idx, (prefVal, shortLabel) ->
+                            SegmentedButton(
+                                selected = textSizePref == prefVal,
+                                onClick = { onTextSizeChange(prefVal) },
+                                shape = SegmentedButtonDefaults.itemShape(idx, textSizes.size),
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                AutoFitCtaText(text = shortLabel, tier = CtaTextTier.COMPACT)
+                            }
                         }
                     }
 
@@ -810,32 +881,48 @@ fun CaregiverLogAndSettingsTab(
 
                     OutlinedButton(
                         onClick = onConnectAnother,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 50.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = CtaButtonDefaults.StandardPadding
                     ) {
-                        Icon(Icons.Rounded.PersonAdd, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Connect Another Loved One")
+                        CtaButtonContent(
+                            text = "Connect Another Loved One",
+                            leadingIcon = Icons.Rounded.PersonAdd,
+                            tier = CtaTextTier.PRIMARY
+                        )
                     }
 
                     FilledTonalButton(
                         onClick = onSwitchToPatientMode,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 50.dp)
                             .testTag("caregiver_switch_to_patient_button"),
-                        shape = RoundedCornerShape(14.dp)
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = CtaButtonDefaults.StandardPadding
                     ) {
-                        Icon(Icons.Rounded.SwapHoriz, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Switch to Patient Mode")
+                        CtaButtonContent(
+                            text = "Switch to Patient Mode",
+                            leadingIcon = Icons.Rounded.SwapHoriz,
+                            tier = CtaTextTier.PRIMARY
+                        )
                     }
 
                     if (circle != null) {
                         TextButton(
                             onClick = { showLeaveConfirm = true },
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp),
+                            contentPadding = CtaButtonDefaults.CompactPadding
                         ) {
-                            Text("Leave ${circle.patientName}'s Care Circle", color = careColors.skipped)
+                            AutoFitCtaText(
+                                text = "Leave ${circle.patientName}'s Care Circle",
+                                tier = CtaTextTier.COMPACT,
+                                color = careColors.skipped
+                            )
                         }
                     }
 
@@ -843,11 +930,16 @@ fun CaregiverLogAndSettingsTab(
                         onClick = onSignOut,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .testTag("caregiver_sign_out_button")
+                            .heightIn(min = 48.dp)
+                            .testTag("caregiver_sign_out_button"),
+                        contentPadding = CtaButtonDefaults.CompactPadding
                     ) {
-                        Icon(Icons.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Sign Out")
+                        CtaButtonContent(
+                            text = "Sign Out",
+                            leadingIcon = Icons.Rounded.Logout,
+                            tier = CtaTextTier.COMPACT,
+                            iconSize = 18.dp
+                        )
                     }
                 }
             }
@@ -866,11 +958,19 @@ fun CaregiverLogAndSettingsTab(
                         showLeaveConfirm = false
                         onLeaveCircle()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = careColors.skipped)
-                ) { Text("Leave") }
+                    colors = ButtonDefaults.buttonColors(containerColor = careColors.skipped),
+                    contentPadding = CtaButtonDefaults.CompactPadding
+                ) {
+                    AutoFitCtaText(text = "Leave", tier = CtaTextTier.COMPACT)
+                }
             },
             dismissButton = {
-                TextButton(onClick = { showLeaveConfirm = false }) { Text("Cancel") }
+                TextButton(
+                    onClick = { showLeaveConfirm = false },
+                    contentPadding = CtaButtonDefaults.TightPadding
+                ) {
+                    AutoFitCtaText(text = "Cancel", tier = CtaTextTier.COMPACT)
+                }
             }
         )
     }

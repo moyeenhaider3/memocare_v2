@@ -20,7 +20,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.Reminder
 import com.example.data.ReminderRepository
+import com.example.ui.components.AutoFitCtaText
 import com.example.ui.components.CareCard
+import com.example.ui.components.CtaButtonContent
+import com.example.ui.components.CtaButtonDefaults
+import com.example.ui.components.CtaTextTier
 import com.example.ui.components.categoryIcon
 import com.example.ui.components.categoryTint
 import com.example.ui.theme.LocalMemoCareColors
@@ -154,11 +158,15 @@ fun RoutinesScreen(
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .testTag("routines_add_button"),
-                            shape = RoundedCornerShape(14.dp)
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = CtaButtonDefaults.CompactPadding
                         ) {
-                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("New")
+                            CtaButtonContent(
+                                text = "New",
+                                leadingIcon = Icons.Rounded.Add,
+                                tier = CtaTextTier.COMPACT,
+                                iconSize = 18.dp
+                            )
                         }
                     }
                 }
@@ -181,7 +189,7 @@ fun RoutinesScreen(
                                 .heightIn(min = 48.dp)
                                 .testTag("routines_tab_${tab.name.lowercase()}")
                         ) {
-                            Text(tab.label, style = MaterialTheme.typography.labelLarge)
+                            AutoFitCtaText(text = tab.label, tier = CtaTextTier.COMPACT)
                         }
                     }
                 }
@@ -207,18 +215,27 @@ fun RoutinesScreen(
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = care.subtleText
                                 )
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
                                     Button(
                                         onClick = { subTab = RoutinesSubTab.CARE_PACKS },
-                                        modifier = Modifier.heightIn(min = 48.dp)
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp),
+                                        contentPadding = CtaButtonDefaults.CompactPadding
                                     ) {
-                                        Text("View Care Packs")
+                                        AutoFitCtaText(text = "View Care Packs", tier = CtaTextTier.COMPACT)
                                     }
                                     OutlinedButton(
                                         onClick = onAddReminder,
-                                        modifier = Modifier.heightIn(min = 48.dp)
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp),
+                                        contentPadding = CtaButtonDefaults.CompactPadding
                                     ) {
-                                        Text("Create New")
+                                        AutoFitCtaText(text = "Create New", tier = CtaTextTier.COMPACT)
                                     }
                                 }
                             }
@@ -276,9 +293,13 @@ fun RoutinesScreen(
                         deleteCandidate = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                    modifier = Modifier.testTag("confirm_delete_reminder")
+                    modifier = Modifier.testTag("confirm_delete_reminder"),
+                    contentPadding = CtaButtonDefaults.CompactPadding
                 ) {
-                    Text(if (hasChildren) "Delete Chain" else "Delete")
+                    AutoFitCtaText(
+                        text = if (hasChildren) "Delete Chain" else "Delete",
+                        tier = CtaTextTier.COMPACT
+                    )
                 }
             },
             dismissButton = {
@@ -288,13 +309,17 @@ fun RoutinesScreen(
                             onClick = {
                                 viewModel.deleteReminder(node.reminder.id, deleteChildren = false)
                                 deleteCandidate = null
-                            }
+                            },
+                            contentPadding = CtaButtonDefaults.TightPadding
                         ) {
-                            Text("Only This Step")
+                            AutoFitCtaText(text = "Only This Step", tier = CtaTextTier.COMPACT)
                         }
                     }
-                    TextButton(onClick = { deleteCandidate = null }) {
-                        Text("Cancel")
+                    TextButton(
+                        onClick = { deleteCandidate = null },
+                        contentPadding = CtaButtonDefaults.TightPadding
+                    ) {
+                        AutoFitCtaText(text = "Cancel", tier = CtaTextTier.COMPACT)
                     }
                 }
             }
@@ -341,11 +366,15 @@ private fun ChainGroupCard(
                     onClick = { onAddNextStep(lastNode.reminder.id) },
                     modifier = Modifier
                         .heightIn(min = 48.dp)
-                        .testTag("add_next_step_${lastNode.reminder.id}")
+                        .testTag("add_next_step_${lastNode.reminder.id}"),
+                    contentPadding = CtaButtonDefaults.CompactPadding
                 ) {
-                    Icon(Icons.Rounded.AddLink, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Add Next Step")
+                    CtaButtonContent(
+                        text = "Add Next Step",
+                        leadingIcon = Icons.Rounded.AddLink,
+                        tier = CtaTextTier.COMPACT,
+                        iconSize = 18.dp
+                    )
                 }
             }
         }
@@ -511,11 +540,14 @@ private fun CarePackCard(
                     .fillMaxWidth()
                     .heightIn(min = 50.dp)
                     .testTag("install_pack_${pack.id}"),
-                shape = RoundedCornerShape(14.dp)
+                shape = RoundedCornerShape(14.dp),
+                contentPadding = CtaButtonDefaults.StandardPadding
             ) {
-                Icon(Icons.Rounded.AddCircleOutline, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Add ${pack.title}", fontWeight = FontWeight.SemiBold)
+                CtaButtonContent(
+                    text = "Add ${pack.title}",
+                    leadingIcon = Icons.Rounded.AddCircleOutline,
+                    tier = CtaTextTier.PRIMARY
+                )
             }
         }
     }

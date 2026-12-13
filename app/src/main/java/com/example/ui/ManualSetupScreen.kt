@@ -24,7 +24,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.Reminder
+import com.example.ui.components.AutoFitCtaText
 import com.example.ui.components.CareCard
+import com.example.ui.components.CtaButtonDefaults
+import com.example.ui.components.CtaTextTier
 import com.example.ui.theme.LocalMemoCareColors
 import com.example.util.TimeFormatters
 import kotlinx.coroutines.launch
@@ -191,15 +194,17 @@ fun ManualSetupScreen(
                                 else -> MaterialTheme.colorScheme.surfaceVariant
                             }
                         ) {
-                            Text(
+                            AutoFitCtaText(
                                 text = "${idx + 1}. $label",
-                                style = MaterialTheme.typography.labelLarge,
+                                tier = CtaTextTier.COMPACT,
                                 color = when {
                                     active -> MaterialTheme.colorScheme.onPrimary
                                     completed -> care.onDoneContainer
                                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                                 },
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 10.dp)
                             )
                         }
                     }
@@ -285,9 +290,10 @@ fun ManualSetupScreen(
                                 modifier = Modifier
                                     .heightIn(min = 54.dp)
                                     .testTag("builder_prev_button"),
-                                shape = RoundedCornerShape(14.dp)
+                                shape = RoundedCornerShape(14.dp),
+                                contentPadding = CtaButtonDefaults.CompactPadding
                             ) {
-                                Text("Back")
+                                AutoFitCtaText(text = "Back", tier = CtaTextTier.PRIMARY)
                             }
                         }
 
@@ -343,15 +349,16 @@ fun ManualSetupScreen(
                                 .weight(1f)
                                 .heightIn(min = 54.dp)
                                 .testTag("builder_primary_button"),
-                            shape = RoundedCornerShape(14.dp)
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = CtaButtonDefaults.StandardPadding
                         ) {
-                            Text(
+                            AutoFitCtaText(
                                 text = when (currentStep) {
                                     0 -> "Next: Choose Timing"
                                     1 -> "Next: Repeat & Review"
                                     else -> if (editingId != null) "Save Changes" else "Save Reminder"
                                 },
-                                style = MaterialTheme.typography.titleMedium
+                                tier = CtaTextTier.PRIMARY
                             )
                         }
                     }
@@ -526,9 +533,10 @@ private fun StepTwoWhen(
                     }
                     FilledTonalButton(
                         onClick = onPickFixedTime,
-                        modifier = Modifier.heightIn(min = 48.dp)
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        contentPadding = CtaButtonDefaults.CompactPadding
                     ) {
-                        Text("Change")
+                        AutoFitCtaText(text = "Change", tier = CtaTextTier.COMPACT)
                     }
                 }
             }

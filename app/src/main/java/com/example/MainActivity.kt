@@ -56,6 +56,8 @@ import com.example.ui.RoutinesScreen
 import com.example.ui.SettingsScreen
 import com.example.ui.TodayScreen
 import com.example.ui.UiFeedbackEvent
+import com.example.ui.components.AutoFitCtaText
+import com.example.ui.components.CtaTextTier
 import com.example.ui.theme.MemoCareThemeMode
 import com.example.ui.theme.MyApplicationTheme
 import com.google.firebase.Firebase
@@ -468,7 +470,7 @@ private fun MemoCareAppShell(
                     ExtendedFloatingActionButton(
                         onClick = { navController.navigate("manual_setup") },
                         icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                        text = { Text("Add") },
+                        text = { AutoFitCtaText(text = "Add", tier = CtaTextTier.PRIMARY) },
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
                         shape = RoundedCornerShape(16.dp),
@@ -493,7 +495,7 @@ private fun MemoCareAppShell(
                                         contentDescription = tab.label
                                     )
                                 },
-                                label = { Text(tab.label, maxLines = 1) },
+                                label = { AutoFitCtaText(text = tab.label, tier = CtaTextTier.COMPACT) },
                                 modifier = Modifier.testTag("nav_tab_${tab.route}")
                             )
                         }
@@ -519,7 +521,7 @@ private fun MemoCareAppShell(
                                         contentDescription = tab.label
                                     )
                                 },
-                                label = { Text(tab.label) },
+                                label = { AutoFitCtaText(text = tab.label, tier = CtaTextTier.COMPACT) },
                                 modifier = Modifier.testTag("rail_tab_${tab.route}")
                             )
                         }

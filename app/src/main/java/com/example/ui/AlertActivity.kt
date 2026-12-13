@@ -39,6 +39,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.example.data.AppDatabase
 import com.example.data.ReminderRepository
+import com.example.ui.components.AutoFitCtaText
+import com.example.ui.components.CtaButtonContent
+import com.example.ui.components.CtaButtonDefaults
+import com.example.ui.components.CtaTextTier
 import com.example.ui.components.SkipReasonDialog
 import com.example.ui.components.categoryIcon
 import com.example.ui.theme.AlertCardAlabaster
@@ -550,21 +554,18 @@ private fun AlertTakeoverScreen(
                         .heightIn(min = 64.dp)
                         .testTag("alert_done_button"),
                     shape = RoundedCornerShape(18.dp),
+                    contentPadding = CtaButtonDefaults.StandardPadding,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = AlertDoneEmerald,
                         contentColor = Color.White
                     )
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
-                        contentDescription = null,
-                        modifier = Modifier.size(26.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
+                    CtaButtonContent(
                         text = if (isPreview) "Close Preview (Done)" else "I've Done It",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
+                        leadingIcon = Icons.Rounded.CheckCircle,
+                        tier = CtaTextTier.HERO,
+                        iconSize = 26.dp,
+                        spacing = 10.dp
                     )
                 }
 
@@ -575,21 +576,18 @@ private fun AlertTakeoverScreen(
                         .heightIn(min = 56.dp)
                         .testTag("alert_snooze_button"),
                     shape = RoundedCornerShape(18.dp),
+                    contentPadding = CtaButtonDefaults.StandardPadding,
                     border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.65f)),
                     colors = ButtonDefaults.outlinedButtonColors(
                         containerColor = Color.White.copy(alpha = 0.12f),
                         contentColor = Color.White
                     )
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Snooze,
-                        contentDescription = null,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
+                    CtaButtonContent(
                         text = "Snooze for $snoozeMinutes min",
-                        style = MaterialTheme.typography.titleMedium
+                        leadingIcon = Icons.Rounded.Snooze,
+                        tier = CtaTextTier.PRIMARY,
+                        iconSize = 22.dp
                     )
                 }
 
@@ -598,11 +596,12 @@ private fun AlertTakeoverScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 50.dp)
-                        .testTag("alert_skip_button")
+                        .testTag("alert_skip_button"),
+                    contentPadding = CtaButtonDefaults.CompactPadding
                 ) {
-                    Text(
+                    AutoFitCtaText(
                         text = "Skip This Time",
-                        style = MaterialTheme.typography.titleSmall,
+                        tier = CtaTextTier.COMPACT,
                         color = Color(0xFFFED7D7)
                     )
                 }

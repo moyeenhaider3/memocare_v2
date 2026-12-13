@@ -23,7 +23,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.ConfirmationLog
+import com.example.ui.components.AutoFitCtaText
 import com.example.ui.components.CareCard
+import com.example.ui.components.CtaButtonContent
+import com.example.ui.components.CtaButtonDefaults
+import com.example.ui.components.CtaTextTier
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.LocalMemoCareColors
 import com.example.util.PdfGenerator
@@ -144,7 +148,7 @@ fun HistoryScreen(
                                 .heightIn(min = 48.dp)
                                 .testTag("log_range_${range.name.lowercase()}")
                         ) {
-                            Text(range.label, style = MaterialTheme.typography.labelLarge)
+                            AutoFitCtaText(text = range.label, tier = CtaTextTier.COMPACT)
                         }
                     }
                 }
@@ -218,11 +222,15 @@ fun HistoryScreen(
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
                                     .testTag("share_doctor_pdf_button"),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = CtaButtonDefaults.CompactPadding
                             ) {
-                                Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Doctor PDF")
+                                CtaButtonContent(
+                                    text = "Doctor PDF",
+                                    leadingIcon = Icons.Rounded.PictureAsPdf,
+                                    tier = CtaTextTier.COMPACT,
+                                    iconSize = 18.dp
+                                )
                             }
 
                             OutlinedButton(
@@ -247,11 +255,15 @@ fun HistoryScreen(
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
                                     .testTag("share_family_summary_button"),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = CtaButtonDefaults.CompactPadding
                             ) {
-                                Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Share Summary")
+                                CtaButtonContent(
+                                    text = "Share Summary",
+                                    leadingIcon = Icons.Rounded.Share,
+                                    tier = CtaTextTier.COMPACT,
+                                    iconSize = 18.dp
+                                )
                             }
                         }
                     }
@@ -396,14 +408,18 @@ fun HistoryScreen(
                         showClearDialog = false
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                    modifier = Modifier.testTag("confirm_clear_logs")
+                    modifier = Modifier.testTag("confirm_clear_logs"),
+                    contentPadding = CtaButtonDefaults.CompactPadding
                 ) {
-                    Text("Clear Log")
+                    AutoFitCtaText(text = "Clear Log", tier = CtaTextTier.COMPACT)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showClearDialog = false }) {
-                    Text("Cancel")
+                TextButton(
+                    onClick = { showClearDialog = false },
+                    contentPadding = CtaButtonDefaults.TightPadding
+                ) {
+                    AutoFitCtaText(text = "Cancel", tier = CtaTextTier.COMPACT)
                 }
             }
         )

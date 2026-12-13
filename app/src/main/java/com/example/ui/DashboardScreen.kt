@@ -24,7 +24,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.Reminder
+import com.example.ui.components.AutoFitCtaText
 import com.example.ui.components.CareCard
+import com.example.ui.components.CtaButtonContent
+import com.example.ui.components.CtaButtonDefaults
+import com.example.ui.components.CtaTextTier
 import com.example.ui.components.SkipReasonDialog
 import com.example.ui.components.StatusPill
 import com.example.ui.components.categoryIcon
@@ -238,10 +242,11 @@ fun TodayScreen(
                                 FilledTonalButton(
                                     onClick = { viewModel.dismissFamilyNote(note.id) },
                                     modifier = Modifier
-                                        .heightIn(min = 44.dp)
-                                        .testTag("family_note_dismiss_button")
+                                        .heightIn(min = 48.dp)
+                                        .testTag("family_note_dismiss_button"),
+                                    contentPadding = CtaButtonDefaults.CompactPadding
                                 ) {
-                                    Text("Got it")
+                                    AutoFitCtaText(text = "Got it", tier = CtaTextTier.COMPACT)
                                 }
                             }
                         }
@@ -284,9 +289,10 @@ fun TodayScreen(
                                 onClick = { viewModel.setPausedToday(false) },
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
-                                    .testTag("resume_today_button")
+                                    .testTag("resume_today_button"),
+                                contentPadding = CtaButtonDefaults.CompactPadding
                             ) {
-                                Text("Resume")
+                                AutoFitCtaText(text = "Resume", tier = CtaTextTier.COMPACT)
                             }
                         }
                     }
@@ -325,9 +331,10 @@ fun TodayScreen(
                             }
                             TextButton(
                                 onClick = onOpenSettings,
-                                modifier = Modifier.testTag("fix_reliability_button")
+                                modifier = Modifier.testTag("fix_reliability_button"),
+                                contentPadding = CtaButtonDefaults.TightPadding
                             ) {
-                                Text("Fix")
+                                AutoFitCtaText(text = "Fix", tier = CtaTextTier.COMPACT)
                             }
                             IconButton(
                                 onClick = { dismissReliabilityNudge = true },
@@ -576,20 +583,17 @@ private fun SpotlightHeroCard(
                     .heightIn(min = 54.dp)
                     .testTag("spotlight_done_button"),
                 shape = RoundedCornerShape(16.dp),
+                contentPadding = CtaButtonDefaults.StandardPadding,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 )
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.CheckCircle,
-                    contentDescription = null,
-                    modifier = Modifier.size(22.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
+                CtaButtonContent(
                     text = "Mark Done",
-                    style = MaterialTheme.typography.titleMedium
+                    leadingIcon = Icons.Rounded.CheckCircle,
+                    tier = CtaTextTier.PRIMARY,
+                    iconSize = 22.dp
                 )
             }
 
@@ -603,27 +607,28 @@ private fun SpotlightHeroCard(
                         .weight(1f)
                         .heightIn(min = 48.dp)
                         .testTag("spotlight_snooze_button"),
-                    shape = RoundedCornerShape(14.dp)
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = CtaButtonDefaults.CompactPadding
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Snooze,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+                    CtaButtonContent(
+                        text = "Snooze ${snoozeMinutes}m",
+                        leadingIcon = Icons.Rounded.Snooze,
+                        tier = CtaTextTier.COMPACT,
+                        iconSize = 18.dp
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Snooze ${snoozeMinutes}m", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
 
                 TextButton(
                     onClick = onSkip,
                     modifier = Modifier
                         .heightIn(min = 48.dp)
-                        .testTag("spotlight_skip_button")
+                        .testTag("spotlight_skip_button"),
+                    contentPadding = CtaButtonDefaults.CompactPadding
                 ) {
-                    Text(
+                    AutoFitCtaText(
                         text = "Skip",
-                        color = care.skipped,
-                        style = MaterialTheme.typography.labelLarge
+                        tier = CtaTextTier.COMPACT,
+                        color = care.skipped
                     )
                 }
             }
@@ -703,11 +708,14 @@ private fun EmptyTodayCard(
                     .fillMaxWidth()
                     .heightIn(min = 52.dp)
                     .testTag("empty_explore_packs_button"),
-                shape = RoundedCornerShape(14.dp)
+                shape = RoundedCornerShape(14.dp),
+                contentPadding = CtaButtonDefaults.StandardPadding
             ) {
-                Icon(Icons.Rounded.AutoAwesome, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Explore Care Packs")
+                CtaButtonContent(
+                    text = "Explore Care Packs",
+                    leadingIcon = Icons.Rounded.AutoAwesome,
+                    tier = CtaTextTier.PRIMARY
+                )
             }
             OutlinedButton(
                 onClick = onAddReminder,
@@ -715,11 +723,14 @@ private fun EmptyTodayCard(
                     .fillMaxWidth()
                     .heightIn(min = 50.dp)
                     .testTag("empty_add_reminder_button"),
-                shape = RoundedCornerShape(14.dp)
+                shape = RoundedCornerShape(14.dp),
+                contentPadding = CtaButtonDefaults.StandardPadding
             ) {
-                Icon(Icons.Rounded.Add, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Create Custom Reminder")
+                CtaButtonContent(
+                    text = "Create Custom Reminder",
+                    leadingIcon = Icons.Rounded.Add,
+                    tier = CtaTextTier.PRIMARY
+                )
             }
         }
     }
@@ -952,11 +963,15 @@ private fun TodayReminderRow(
                                 onClick = onRunAnyway,
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
-                                    .testTag("run_anyway_${r.id}")
+                                    .testTag("run_anyway_${r.id}"),
+                                contentPadding = CtaButtonDefaults.CompactPadding
                             ) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Run Anyway")
+                                CtaButtonContent(
+                                    text = "Run Anyway",
+                                    leadingIcon = Icons.Rounded.PlayArrow,
+                                    tier = CtaTextTier.COMPACT,
+                                    iconSize = 18.dp
+                                )
                             }
                         }
                     }
@@ -974,11 +989,14 @@ private fun TodayReminderRow(
                                         .heightIn(min = 48.dp)
                                         .testTag("quick_done_${r.id}"),
                                     shape = RoundedCornerShape(12.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                                    contentPadding = CtaButtonDefaults.CompactPadding
                                 ) {
-                                    Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Done")
+                                    CtaButtonContent(
+                                        text = "Done",
+                                        leadingIcon = Icons.Rounded.Check,
+                                        tier = CtaTextTier.COMPACT,
+                                        iconSize = 18.dp
+                                    )
                                 }
                                 OutlinedButton(
                                     onClick = onSnooze,
@@ -986,17 +1004,25 @@ private fun TodayReminderRow(
                                         .heightIn(min = 48.dp)
                                         .testTag("quick_snooze_${r.id}"),
                                     shape = RoundedCornerShape(12.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                                    contentPadding = CtaButtonDefaults.CompactPadding
                                 ) {
-                                    Text("${snoozeMinutes}m")
+                                    AutoFitCtaText(
+                                        text = "${snoozeMinutes}m",
+                                        tier = CtaTextTier.COMPACT
+                                    )
                                 }
                                 TextButton(
                                     onClick = onSkip,
                                     modifier = Modifier
                                         .heightIn(min = 48.dp)
-                                        .testTag("quick_skip_${r.id}")
+                                        .testTag("quick_skip_${r.id}"),
+                                    contentPadding = CtaButtonDefaults.TightPadding
                                 ) {
-                                    Text("Skip", color = care.skipped)
+                                    AutoFitCtaText(
+                                        text = "Skip",
+                                        tier = CtaTextTier.COMPACT,
+                                        color = care.skipped
+                                    )
                                 }
                             }
                         }

@@ -24,7 +24,11 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.firebase.GoogleAuthHelper
 import com.example.firebase.GoogleSignInResult
+import com.example.ui.components.AutoFitCtaText
 import com.example.ui.components.CareCard
+import com.example.ui.components.CtaButtonContent
+import com.example.ui.components.CtaButtonDefaults
+import com.example.ui.components.CtaTextTier
 import com.example.ui.theme.LocalMemoCareColors
 import kotlinx.coroutines.launch
 
@@ -173,7 +177,8 @@ fun AuthScreen() {
                     .fillMaxWidth()
                     .heightIn(min = 58.dp)
                     .testTag("google_sign_in_button"),
-                shape = RoundedCornerShape(18.dp)
+                shape = RoundedCornerShape(18.dp),
+                contentPadding = CtaButtonDefaults.StandardPadding
             ) {
                 if (isSigningIn) {
                     CircularProgressIndicator(
@@ -182,21 +187,18 @@ fun AuthScreen() {
                         strokeWidth = 2.5.dp
                     )
                     Spacer(modifier = Modifier.width(12.dp))
-                    Text(
+                    AutoFitCtaText(
                         text = "Signing in...",
-                        style = MaterialTheme.typography.titleMedium
+                        tier = CtaTextTier.PRIMARY,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                 } else {
-                    Icon(
-                        imageVector = Icons.Rounded.AccountCircle,
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
+                    CtaButtonContent(
                         text = "Continue with Google",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        leadingIcon = Icons.Rounded.AccountCircle,
+                        tier = CtaTextTier.PRIMARY,
+                        iconSize = 24.dp,
+                        spacing = 10.dp
                     )
                 }
             }

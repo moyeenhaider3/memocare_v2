@@ -22,7 +22,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.firebase.CareCircleConstants
+import com.example.ui.components.AutoFitCtaText
 import com.example.ui.components.CareCard
+import com.example.ui.components.CtaButtonContent
+import com.example.ui.components.CtaButtonDefaults
+import com.example.ui.components.CtaTextTier
 import com.example.ui.theme.LocalMemoCareColors
 
 @Composable
@@ -93,7 +97,7 @@ fun RoleSelectionScreen(
                 icon = Icons.Rounded.Diversity1,
                 badge = "Caregiver Mode",
                 title = "I'm caring for a loved one",
-                subtitle = "Connect with a 6-character Care Circle code to monitor daily adherence, receive skipped/missed alerts, and update routines remotely.",
+                subtitle = "Sign in with your own Google account and enter a loved one's 6-character code to monitor daily adherence, receive skipped/missed alerts, and update routines remotely.",
                 buttonLabel = "Continue as Caregiver",
                 testTag = "role_select_caregiver",
                 enabled = !isBusy,
@@ -118,11 +122,16 @@ fun RoleSelectionScreen(
                 onClick = onSignOut,
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
-                    .testTag("role_sign_out_button")
+                    .heightIn(min = 48.dp)
+                    .testTag("role_sign_out_button"),
+                contentPadding = CtaButtonDefaults.CompactPadding
             ) {
-                Icon(Icons.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Sign out")
+                CtaButtonContent(
+                    text = "Sign out",
+                    leadingIcon = Icons.Rounded.Logout,
+                    tier = CtaTextTier.COMPACT,
+                    iconSize = 18.dp
+                )
             }
         }
     }
@@ -199,11 +208,14 @@ private fun RoleChoiceCard(
                     .fillMaxWidth()
                     .heightIn(min = 52.dp)
                     .testTag(testTag),
-                shape = RoundedCornerShape(14.dp)
+                shape = RoundedCornerShape(14.dp),
+                contentPadding = CtaButtonDefaults.StandardPadding
             ) {
-                Text(buttonLabel, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.width(6.dp))
-                Icon(Icons.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+                CtaButtonContent(
+                    text = buttonLabel,
+                    trailingIcon = Icons.Rounded.ArrowForward,
+                    tier = CtaTextTier.PRIMARY
+                )
             }
         }
     }
@@ -285,6 +297,32 @@ fun JoinCareCircleScreen(
                 textAlign = TextAlign.Center
             )
 
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Info,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier
+                            .padding(top = 2.dp)
+                            .size(18.dp)
+                    )
+                    Text(
+                        text = "Caregiver Mode links to a loved one's separate Google account using their 6-character code. To try both modes on one phone, sign out and sign in with a second Google account.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+            }
+
             CareCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(20.dp),
@@ -331,7 +369,8 @@ fun JoinCareCircleScreen(
                             .fillMaxWidth()
                             .heightIn(min = 56.dp)
                             .testTag("join_circle_submit_button"),
-                        shape = RoundedCornerShape(16.dp)
+                        shape = RoundedCornerShape(16.dp),
+                        contentPadding = CtaButtonDefaults.StandardPadding
                     ) {
                         if (isBusy) {
                             CircularProgressIndicator(
@@ -340,14 +379,17 @@ fun JoinCareCircleScreen(
                                 strokeWidth = 2.dp
                             )
                             Spacer(modifier = Modifier.width(10.dp))
-                            Text("Connecting...")
+                            AutoFitCtaText(
+                                text = "Connecting...",
+                                tier = CtaTextTier.PRIMARY,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
                         } else {
-                            Icon(Icons.Rounded.CheckCircle, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
+                            CtaButtonContent(
                                 text = "Connect to Care Circle",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                                leadingIcon = Icons.Rounded.CheckCircle,
+                                tier = CtaTextTier.PRIMARY,
+                                iconSize = 20.dp
                             )
                         }
                     }
@@ -357,9 +399,16 @@ fun JoinCareCircleScreen(
             if (!canCancel) {
                 TextButton(
                     onClick = onSwitchToPatientMode,
-                    modifier = Modifier.testTag("switch_to_patient_from_join")
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("switch_to_patient_from_join"),
+                    contentPadding = CtaButtonDefaults.CompactPadding
                 ) {
-                    Text("Switch to Patient Mode instead")
+                    AutoFitCtaText(
+                        text = "Switch to Patient Mode instead",
+                        tier = CtaTextTier.COMPACT
+                    )
                 }
             }
         }

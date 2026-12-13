@@ -12,17 +12,206 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.example.ui.theme.LocalFontScale
 import com.example.ui.theme.LocalMemoCareColors
+import com.example.ui.theme.PlusJakartaSans
 import com.example.util.TimeFormatters
+
+enum class CtaTextTier {
+    HERO,
+    PRIMARY,
+    COMPACT
+}
+
+object CtaButtonDefaults {
+    val StandardPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+    val CompactPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+    val TightPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+}
+
+/**
+ * Single-line CTA label that uses a unified typography scale across all screens and
+ * automatically shrinks its font size in a single layout pass so labels never wrap
+ * onto two lines under Medium, Large, or Extra Large text settings.
+ */
+@Composable
+fun AutoFitCtaText(
+    text: String,
+    modifier: Modifier = Modifier,
+    tier: CtaTextTier = CtaTextTier.PRIMARY,
+    color: Color = Color.Unspecified,
+    textAlign: TextAlign = TextAlign.Center
+) {
+    val scale = LocalFontScale.current
+    val (targetSp, minSp, weight) = when (tier) {
+        CtaTextTier.HERO -> Triple(
+            when {
+                scale >= 1.25f -> 20f
+                scale >= 1.10f -> 19f
+                else -> 18f
+            },
+            13f,
+            FontWeight.Bold
+        )
+        CtaTextTier.PRIMARY -> Triple(
+            when {
+                scale >= 1.25f -> 17.5f
+                scale >= 1.10f -> 16.5f
+                else -> 15.5f
+            },
+            11f,
+            FontWeight.Bold
+        )
+        CtaTextTier.COMPACT -> Triple(
+            when {
+                scale >= 1.25f -> 15f
+                scale >= 1.10f -> 14.5f
+                else -> 13.5f
+            },
+            10.5f,
+            FontWeight.SemiBold
+        )
+    }
+
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val baseStyle = remember(weight) {
+        TextStyle(
+            fontFamily = PlusJakartaSans,
+            fontWeight = weight
+        )
+    }
+
+    BoxWithConstraints(
+        modifier = modifier,
+        contentAlignment = when (textAlign) {
+            TextAlign.Start, TextAlign.Left -> Alignment.CenterStart
+            TextAlign.End, TextAlign.Right -> Alignment.CenterEnd
+            else -> Alignment.Center
+        }
+    ) {
+        val maxWidthPx = constraints.maxWidth
+        val resolvedSp = if (!constraints.hasBoundedWidth || maxWidthPx <= 0) {
+            targetSp
+        } else {
+            val safeMaxPx = (maxWidthPx - 2).coerceAtLeast(1)
+            remember(
+                text,
+                targetSp,
+                minSp,
+                weight,
+                safeMaxPx,
+                density.density,
+                density.fontScale
+            ) {
+                val targetWidth = textMeasurer.measure(
+                    text = text,
+                    style = baseStyle.copy(
+                        fontSize = targetSp.sp,
+                        lineHeight = (targetSp * 1.25f).sp
+                    ),
+                    maxLines = 1,
+                    softWrap = false
+                ).size.width
+
+                if (targetWidth <= safeMaxPx) {
+                    targetSp
+                } else {
+                    var low = minSp
+                    var high = targetSp
+                    while (high - low > 0.25f) {
+                        val mid = (low + high) / 2f
+                        val width = textMeasurer.measure(
+                            text = text,
+                            style = baseStyle.copy(
+                                fontSize = mid.sp,
+                                lineHeight = (mid * 1.25f).sp
+                            ),
+                            maxLines = 1,
+                            softWrap = false
+                        ).size.width
+                        if (width <= safeMaxPx) {
+                            low = mid
+                        } else {
+                            high = mid
+                        }
+                    }
+                    low
+                }
+            }
+        }
+
+        Text(
+            text = text,
+            style = baseStyle.copy(
+                fontSize = resolvedSp.sp,
+                lineHeight = (resolvedSp * 1.25f).sp
+            ),
+            color = color,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = textAlign
+        )
+    }
+}
+
+@Composable
+fun RowScope.CtaButtonContent(
+    text: String,
+    leadingIcon: ImageVector? = null,
+    trailingIcon: ImageVector? = null,
+    tier: CtaTextTier = CtaTextTier.PRIMARY,
+    color: Color = Color.Unspecified,
+    iconTint: Color = LocalContentColor.current,
+    iconSize: Dp = when (tier) {
+        CtaTextTier.HERO -> 24.dp
+        CtaTextTier.PRIMARY -> 18.dp
+        CtaTextTier.COMPACT -> 16.dp
+    },
+    spacing: Dp = if (tier == CtaTextTier.COMPACT) 5.dp else 8.dp
+) {
+    if (leadingIcon != null) {
+        Icon(
+            imageVector = leadingIcon,
+            contentDescription = null,
+            tint = iconTint,
+            modifier = Modifier.size(iconSize)
+        )
+        Spacer(modifier = Modifier.width(spacing))
+    }
+    AutoFitCtaText(
+        text = text,
+        tier = tier,
+        color = color,
+        modifier = Modifier.weight(1f, fill = false)
+    )
+    if (trailingIcon != null) {
+        Spacer(modifier = Modifier.width(spacing))
+        Icon(
+            imageVector = trailingIcon,
+            contentDescription = null,
+            tint = iconTint,
+            modifier = Modifier.size(iconSize)
+        )
+    }
+}
 
 @Composable
 fun CareCard(
@@ -182,10 +371,11 @@ fun SkipReasonDialog(
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(20.dp)
                             )
-                            Text(
+                            AutoFitCtaText(
                                 text = label,
-                                style = MaterialTheme.typography.bodyLarge,
+                                tier = CtaTextTier.COMPACT,
                                 color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Start,
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -227,7 +417,7 @@ fun SkipReasonDialog(
                 onClick = onDismiss,
                 modifier = Modifier.testTag("skip_dialog_cancel")
             ) {
-                Text("Go Back", style = MaterialTheme.typography.labelLarge)
+                AutoFitCtaText(text = "Go Back", tier = CtaTextTier.COMPACT)
             }
         }
     )

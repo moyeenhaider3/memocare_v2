@@ -393,7 +393,7 @@ class CareCircleFirestoreRepository(
                 return Result.failure(IllegalArgumentException("This Care Circle code has been refreshed. Ask your loved one for the latest code."))
             }
             if (invite.patientUid == uid) {
-                return Result.failure(IllegalArgumentException("That is your own Patient Care Circle code. Switch to Patient Mode in Settings to manage it."))
+                return Result.failure(IllegalArgumentException("That is your own Patient Care Circle code. Caregiver Mode connects to a loved one's separate Google account — switch to Patient Mode to manage your own circle, or sign in with a second Google account to join as a caregiver."))
             }
 
             val circleRef = circlesCol().document(invite.circleId)

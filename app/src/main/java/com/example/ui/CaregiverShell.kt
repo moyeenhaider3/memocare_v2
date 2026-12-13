@@ -19,6 +19,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.components.AutoFitCtaText
+import com.example.ui.components.CtaButtonContent
+import com.example.ui.components.CtaButtonDefaults
+import com.example.ui.components.CtaTextTier
 import com.example.ui.theme.LocalMemoCareColors
 import com.example.ui.theme.MemoCareThemeMode
 
@@ -132,7 +136,9 @@ fun CaregiverShell(
                                 Icon(tab.icon, contentDescription = tab.label)
                             }
                         },
-                        label = { Text(tab.label, maxLines = 1) }
+                        label = {
+                            AutoFitCtaText(text = tab.label, tier = CtaTextTier.COMPACT)
+                        }
                     )
                 }
             }
@@ -281,16 +287,23 @@ private fun SendFamilyNoteDialog(
             Button(
                 onClick = { onSend(noteText) },
                 enabled = noteText.trim().isNotBlank(),
-                modifier = Modifier.testTag("family_note_send_button")
+                modifier = Modifier.testTag("family_note_send_button"),
+                contentPadding = CtaButtonDefaults.CompactPadding
             ) {
-                Icon(Icons.Rounded.Send, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Send Note")
+                CtaButtonContent(
+                    text = "Send Note",
+                    leadingIcon = Icons.Rounded.Send,
+                    tier = CtaTextTier.COMPACT,
+                    iconSize = 18.dp
+                )
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
+            TextButton(
+                onClick = onDismiss,
+                contentPadding = CtaButtonDefaults.TightPadding
+            ) {
+                AutoFitCtaText(text = "Cancel", tier = CtaTextTier.COMPACT)
             }
         }
     )
