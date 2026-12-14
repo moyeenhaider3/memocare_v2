@@ -18,6 +18,14 @@ object InviteLinkHelper {
     private const val KEY_PENDING_CODE = "pending_invite_code"
     private const val KEY_REFERRER_CHECKED = "install_referrer_checked"
 
+    const val APP_LINK_HOST = "moyeenhaider3.github.io"
+    const val APP_LINK_JOIN_BASE = "https://$APP_LINK_HOST/memocare/join"
+
+    fun buildAppLinkInviteUrl(code: String): String {
+        val clean = CareCircleConstants.normalizeInviteCode(code)
+        return "$APP_LINK_JOIN_BASE?code=$clean"
+    }
+
     fun buildPlayStoreInviteUrl(code: String): String {
         val clean = CareCircleConstants.normalizeInviteCode(code)
         val encodedReferrer = URLEncoder.encode("invite_code=$clean", "UTF-8")
@@ -36,8 +44,7 @@ object InviteLinkHelper {
         draftCount: Int
     ): String {
         val cleanCode = CareCircleConstants.normalizeInviteCode(code)
-        val playUrl = buildPlayStoreInviteUrl(cleanCode)
-        val deepLink = buildDeepLinkUrl(cleanCode)
+        val appLinkUrl = buildAppLinkInviteUrl(cleanCode)
         val sender = caregiverName.ifBlank { "Your family member" }
         val greeting = if (patientName.isNotBlank()) "Hi $patientName," else "Hi,"
         val draftNote = if (draftCount > 0) {
@@ -49,33 +56,26 @@ object InviteLinkHelper {
             appendLine(greeting)
             appendLine("$sender invited you to MemoCare. $draftNote")
             appendLine()
-            appendLine("1) Install MemoCare from Google Play:")
-            appendLine(playUrl)
-            appendLine()
-            appendLine("2) Already installed? Tap to open directly:")
-            appendLine(deepLink)
+            appendLine("Tap to open or install MemoCare:")
+            appendLine(appLinkUrl)
             appendLine()
             appendLine("Or enter this 6-character code inside MemoCare: $cleanCode")
-            append("(Code expires in 72 hours. Nothing is shared until you approve.)")
+            append("(Link expires in 72 hours. Nothing is shared until you approve.)")
         }
     }
 
     fun buildPatientInviteMessage(patientName: String, code: String): String {
         val cleanCode = CareCircleConstants.normalizeInviteCode(code)
-        val playUrl = buildPlayStoreInviteUrl(cleanCode)
-        val deepLink = buildDeepLinkUrl(cleanCode)
+        val appLinkUrl = buildAppLinkInviteUrl(cleanCode)
         val sender = patientName.ifBlank { "Your loved one" }
         return buildString {
             appendLine("$sender invited you to join their MemoCare Care Circle as a Caregiver.")
             appendLine()
-            appendLine("Install MemoCare:")
-            appendLine(playUrl)
-            appendLine()
-            appendLine("Already installed? Tap:")
-            appendLine(deepLink)
+            appendLine("Tap to open or install MemoCare:")
+            appendLine(appLinkUrl)
             appendLine()
             appendLine("Or enter 6-character code: $cleanCode")
-            append("(Expires in 72 hours. Access starts after approval.)")
+            append("(Link expires in 72 hours. Access starts after approval.)")
         }
     }
 

@@ -19,6 +19,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.billing.BillingManager
+import com.example.firebase.CaregiverNotificationHelper
 import com.example.ui.components.AutoFitCtaText
 import com.example.ui.components.CtaButtonContent
 import com.example.ui.components.CtaButtonDefaults
@@ -56,14 +58,21 @@ fun CaregiverShell(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
+    val billingManager = remember { BillingManager.getInstance(context) }
+    val entitlement by billingManager.entitlement.collectAsState()
 
     var selectedTab by remember { mutableStateOf(if (initialOpenAlerts) "alerts" else "overview") }
     var showJoinAnotherScreen by remember { mutableStateOf(false) }
     var showSetupWizard by remember { mutableStateOf(false) }
     var showNoteSheet by remember { mutableStateOf(false) }
+    var showPaywall by remember { mutableStateOf(false) }
 
     LaunchedEffect(initialOpenAlerts) {
         if (initialOpenAlerts) selectedTab = "alerts"
+    }
+
+    LaunchedEffect(entitlement.tier, entitlement.daysRemainingInTrial) {
+        CaregiverNotificationHelper.notifyCaregiverTrialAdvanceNoticeIfNeeded(context, entitlement)
     }
 
     LaunchedEffect(state.statusBanner, state.errorMessage) {
@@ -72,6 +81,11 @@ fun CaregiverShell(
             snackbarHostState.showSnackbar(msg)
             viewModel.clearBanner()
         }
+    }
+
+    if (showPaywall) {
+        PremiumPaywallScreen(onBack = { showPaywall = false })
+        return
     }
 
     if (showSetupWizard) {
@@ -186,6 +200,15 @@ fun CaregiverShell(
                         onOpenAlerts = { selectedTab = "alerts" },
                         onAcknowledgeAlert = viewModel::acknowledgeAlert,
                         onTogglePause = { paused ->
+                            if (!entitlement.hasCloudGoldAccess) {
+                                Toast.makeText(
+                                    context,
+                                    "Remote pause requires MemoCare Gold. Free Caregiver mode stays view-only.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                                showPaywall = true
+                                return@CaregiverOverviewTab
+                            }
                             val c = state.selectedCircle ?: return@CaregiverOverviewTab
                             viewModel.updateMealTimesAndPause(
                                 paused = paused,
@@ -197,22 +220,91 @@ fun CaregiverShell(
                                 dinnerMinute = c.dinnerMinute
                             )
                         },
-                        onConnectAnother = { showJoinAnotherScreen = true }
+                        onConnectAnother = {
+                            if (!entitlement.hasCloudGoldAccess && state.circles.isNotEmpty()) {
+                                Toast.makeText(
+                                    context,
+                                    "Connecting multiple loved ones requires MemoCare Gold.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                                showPaywall = true
+                            } else {
+                                showJoinAnotherScreen = true
+                            }
+                        },
+                        onOpenPaywall = { showPaywall = true }
                     )
                     "alerts" -> CaregiverAlertsTab(
                         state = state,
                         onCallPatient = { dialPatient(context, state.selectedCircle?.patientPhone.orEmpty()) },
                         onOpenSendNote = { showNoteSheet = true },
                         onAcknowledgeAlert = viewModel::acknowledgeAlert,
-                        onAcknowledgeAll = viewModel::acknowledgeAllUnreadAlerts
+                        onAcknowledgeAll = viewModel::acknowledgeAllUnreadAlerts,
+                        onOpenPaywall = { showPaywall = true }
                     )
                     "routines" -> CaregiverRoutinesTab(
                         state = state,
-                        onSaveReminder = viewModel::saveRemoteReminder,
-                        onToggleActive = viewModel::toggleRemoteReminderActive,
-                        onDeleteReminder = viewModel::deleteRemoteReminder,
-                        onInstallConfirmedTemplate = viewModel::installRemoteConfirmedTemplate,
+                        onSaveReminder = { existing, title, category, isAnchor, anchorEvent, direction, anchorTime, parentSyncId, delayMin, dosageNote, repeatDays ->
+                            if (!entitlement.hasCloudGoldAccess) {
+                                Toast.makeText(
+                                    context,
+                                    "Remote routine editing requires MemoCare Gold. Free Caregiver mode stays view-only.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                                showPaywall = true
+                            } else {
+                                viewModel.saveRemoteReminder(
+                                    existing, title, category, isAnchor, anchorEvent,
+                                    direction, anchorTime, parentSyncId, delayMin, dosageNote, repeatDays
+                                )
+                            }
+                        },
+                        onToggleActive = { rem, active ->
+                            if (!entitlement.hasCloudGoldAccess) {
+                                Toast.makeText(
+                                    context,
+                                    "Remote routine changes require MemoCare Gold.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                                showPaywall = true
+                            } else {
+                                viewModel.toggleRemoteReminderActive(rem, active)
+                            }
+                        },
+                        onDeleteReminder = { syncId ->
+                            if (!entitlement.hasCloudGoldAccess) {
+                                Toast.makeText(
+                                    context,
+                                    "Remote routine changes require MemoCare Gold.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                                showPaywall = true
+                            } else {
+                                viewModel.deleteRemoteReminder(syncId)
+                            }
+                        },
+                        onInstallConfirmedTemplate = { steps, templateTitle ->
+                            if (!entitlement.hasCloudGoldAccess) {
+                                Toast.makeText(
+                                    context,
+                                    "Adding remote routines requires MemoCare Gold.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                                showPaywall = true
+                            } else {
+                                viewModel.installRemoteConfirmedTemplate(steps, templateTitle)
+                            }
+                        },
                         onUpdateMealTimes = { bh, bm, lh, lm, dh, dm ->
+                            if (!entitlement.hasCloudGoldAccess) {
+                                Toast.makeText(
+                                    context,
+                                    "Editing shared meal times remotely requires MemoCare Gold.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                                showPaywall = true
+                                return@CaregiverRoutinesTab
+                            }
                             val c = state.selectedCircle ?: return@CaregiverRoutinesTab
                             viewModel.updateMealTimesAndPause(c.remindersPaused, bh, bm, lh, lm, dh, dm)
                         }
@@ -225,7 +317,13 @@ fun CaregiverShell(
                         onThemeModeChange = onThemeModeChange,
                         onTextSizeChange = onTextSizeChange,
                         onToggleBackgroundAlerts = onToggleBackgroundAlerts,
-                        onConnectAnother = { showJoinAnotherScreen = true },
+                        onConnectAnother = {
+                            if (!entitlement.hasCloudGoldAccess && state.circles.isNotEmpty()) {
+                                showPaywall = true
+                            } else {
+                                showJoinAnotherScreen = true
+                            }
+                        },
                         onLeaveCircle = viewModel::leaveSelectedCircle,
                         onSwitchToPatientMode = onSwitchToPatientMode,
                         onSignOut = onSignOut

@@ -111,7 +111,7 @@ fun PremiumPaywallScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "30 days free to try full family cloud sync & push alerts. Clear pricing up front — your loved one's alarms NEVER stop.",
+                            text = "Only the Caregiver pays — one subscription covers your family. Try full cloud alerts free for 30 days. Your loved one's alarms NEVER stop.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             textAlign = TextAlign.Center
@@ -119,7 +119,7 @@ fun PremiumPaywallScreen(
                     }
                 }
 
-                // Clear Guarantee: What Stays Free Forever
+                // Clear Guarantee: What Stays Free Forever (Both Patient & Free Caregiver)
                 CareCard(
                     containerColor = care.doneContainer.copy(alpha = 0.65f),
                     borderColor = care.done,
@@ -141,7 +141,7 @@ fun PremiumPaywallScreen(
                                 tint = care.done
                             )
                             Text(
-                                text = "Always Free — Alarms Never Stop",
+                                text = "Always Free Forever (No Payment Needed)",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = care.onDoneContainer
@@ -149,16 +149,21 @@ fun PremiumPaywallScreen(
                         }
                         PlanFeatureRow(
                             Icons.Rounded.Alarm,
-                            "On-Device Reminders & Exact Alarms",
-                            "Unlimited local reminders, chained routines, full-screen alerts, and spoken voice reminders stay free forever — even if your trial ends."
+                            "All Patient Reminders, Exact Alarms & Voice",
+                            "Unlimited local reminders, chained routines, full-screen spoken alerts, and offline daily logs are 100% free for patients forever — alarms NEVER stop."
                         )
                         PlanFeatureRow(
-                            Icons.Rounded.FactCheck,
-                            "Offline Daily Care Log",
-                            "All Done, Snoozed, and Skipped history on your phone works completely offline with zero ads."
+                            Icons.Rounded.PictureAsPdf,
+                            "Doctor-Ready Adherence PDF Exports (Free for Everyone)",
+                            "Both Patients and Caregivers can export formatted Doctor PDFs anytime for free — generated locally on your device."
+                        )
+                        PlanFeatureRow(
+                            Icons.Rounded.Visibility,
+                            "Free Caregiver View-Only Access (After Trial)",
+                            "Even without upgrading, a free Caregiver keeps read-only daily status when opening the app, one-tap calling, and local Doctor PDF exports."
                         )
                         Text(
-                            text = "Safety Promise: MemoCare will never silently disable or pause existing alarms when a trial or subscription ends.",
+                            text = "Safety Promise: Patients never need to pay, and MemoCare will never silently disable existing alarms.",
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold,
                             color = care.onDoneContainer
@@ -166,7 +171,7 @@ fun PremiumPaywallScreen(
                     }
                 }
 
-                // What Requires MemoCare Gold After 30-Day Free Trial (Cloud-Cost Features)
+                // What Requires MemoCare Gold After 30-Day Free Trial (Caregiver Pays)
                 CareCard(modifier = Modifier.testTag("paywall_gold_cloud_card")) {
                     Column(
                         modifier = Modifier
@@ -175,29 +180,29 @@ fun PremiumPaywallScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            text = "MemoCare Gold (After 30-Day Free Trial)",
+                            text = "MemoCare Gold (Caregiver Pays — After 30-Day Trial)",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Covers cloud servers & real-time push alert delivery:",
+                            text = "Covers cloud alert delivery & remote caregiving tools across all your connected loved ones:",
                             style = MaterialTheme.typography.bodySmall,
                             color = care.subtleText
                         )
                         PlanFeatureRow(
                             Icons.Rounded.NotificationsActive,
-                            "Instant Caregiver Cloud Push Alerts",
-                            "Real-time push notifications sent to family caregivers when a dose is skipped or missed."
+                            "Automatic Missed & Skipped-Dose Push Alerts",
+                            "Instant caregiver push and background alerts when a dose is skipped or missed (pauses after day 30 without Gold)."
+                        )
+                        PlanFeatureRow(
+                            Icons.Rounded.WifiOff,
+                            "Proactive 6-Hour Offline-Parent Alerts",
+                            "Automatic caregiver notification if your loved one's phone hasn't synced for 6+ hours."
                         )
                         PlanFeatureRow(
                             Icons.Rounded.Diversity1,
-                            "Multi-Patient Family Sync & Remote Edits",
-                            "Manage schedules remotely across devices and monitor live sync status."
-                        )
-                        PlanFeatureRow(
-                            Icons.Rounded.PictureAsPdf,
-                            "Doctor-Ready Adherence PDF Exports",
-                            "Export clean summaries with per-reminder adherence stats anytime."
+                            "Remote Schedule Editing & Multi-Loved-One Sync",
+                            "Edit routines or meal times remotely and monitor more than one loved one from one Caregiver subscription."
                         )
                     }
                 }
@@ -216,7 +221,7 @@ fun PremiumPaywallScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column {
-                                Text("MemoCare Gold Monthly", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text("MemoCare Gold Monthly (Caregiver)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                 Text(
                                     text = if (entitlement.daysRemainingInTrial > 0 && !entitlement.isSubscribed) {
                                         "30-Day Free Trial (${entitlement.daysRemainingInTrial} days left)"
@@ -239,7 +244,7 @@ fun PremiumPaywallScreen(
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
                         Text(
-                            text = "Pricing & Renewal Terms: $0 today during your 30-day free trial. After the trial, Google Play automatically renews at ${entitlement.localizedRecurringPrice} unless canceled at least 24 hours before renewal in Google Play > Subscriptions. We send clear notice before your trial ends, and your loved one's on-device alarms remain free forever.",
+                            text = "Who Pays & Renewal Terms: Only the Caregiver subscribes ($0 today for 30 days, then Google Play automatically renews at ${entitlement.localizedRecurringPrice} unless canceled at least 24 hours before renewal in Google Play > Subscriptions). We notify BOTH the Caregiver and the Patient 7 days before automatic missed-dose alerts pause. Free Caregivers keep view-only status & Doctor PDFs, and Patient alarms stay free forever.",
                             style = MaterialTheme.typography.bodySmall,
                             color = care.subtleText
                         )

@@ -47,7 +47,8 @@ fun CaregiverOverviewTab(
     onOpenAlerts: () -> Unit,
     onAcknowledgeAlert: (String) -> Unit,
     onTogglePause: (Boolean) -> Unit,
-    onConnectAnother: () -> Unit
+    onConnectAnother: () -> Unit,
+    onOpenPaywall: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val careColors = LocalMemoCareColors.current
@@ -254,32 +255,65 @@ fun CaregiverOverviewTab(
             }
         }
 
-        // Advance Notice for 30-Day Trial Ending / Cloud Push Gating (Patient Alarms Always Free)
+        // Advance Notice for 30-Day Trial Ending / Free View-Only Mode (Patient Alarms & Doctor PDF Stay Free)
         if (entitlement.isTrialEndingSoon || entitlement.isTrialExpired) {
             item(key = "trial_cloud_notice") {
                 CareCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("caregiver_trial_notice_card"),
+                    containerColor = if (entitlement.isTrialExpired) careColors.warningContainer else MaterialTheme.colorScheme.surfaceVariant,
+                    borderColor = if (entitlement.isTrialExpired) careColors.warning else MaterialTheme.colorScheme.outlineVariant
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier.padding(14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.Top
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Info,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = if (entitlement.isTrialEndingSoon) {
-                                "Your 30-day free trial of cloud push alerts ends in ${entitlement.daysRemainingInTrial} day${if (entitlement.daysRemainingInTrial == 1) "" else "s"}. Your loved one's on-device alarms will NEVER stop."
-                            } else {
-                                "30-day cloud push trial ended. Instant cloud push alerts require MemoCare Gold, while your loved one's on-device alarms continue working free forever."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Icon(
+                                imageVector = if (entitlement.isTrialExpired) Icons.Rounded.NotificationsOff else Icons.Rounded.Info,
+                                contentDescription = null,
+                                tint = if (entitlement.isTrialExpired) careColors.onWarningContainer else MaterialTheme.colorScheme.primary
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = if (entitlement.isTrialEndingSoon) {
+                                        "Caregiver trial ends in ${entitlement.daysRemainingInTrial} day${if (entitlement.daysRemainingInTrial == 1) "" else "s"}"
+                                    } else {
+                                        "Free View-Only Mode — Automatic Alerts Paused"
+                                    },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (entitlement.isTrialExpired) careColors.onWarningContainer else MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = if (entitlement.isTrialEndingSoon) {
+                                        "After day 30, automatic missed-dose & 6-hour offline alerts pause unless you upgrade (${entitlement.localizedRecurringPrice}). You keep free view-only status, calling & Doctor PDFs, and your loved one's alarms NEVER stop. Your loved one is also notified."
+                                    } else {
+                                        "Automatic missed-dose & 6-hour offline alerts are paused. You still keep free view-only status here, one-tap calling, and Doctor PDFs — and your loved one's alarms continue free forever."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (entitlement.isTrialExpired) careColors.onWarningContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        FilledTonalButton(
+                            onClick = onOpenPaywall,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("caregiver_trial_view_plans_button"),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = CtaButtonDefaults.CompactPadding
+                        ) {
+                            AutoFitCtaText(
+                                text = if (entitlement.isTrialExpired) "Resume Alerts with MemoCare Gold" else "View Pricing & Plans",
+                                tier = CtaTextTier.COMPACT
+                            )
+                        }
                     }
                 }
             }
@@ -615,9 +649,13 @@ fun CaregiverAlertsTab(
     onCallPatient: () -> Unit,
     onOpenSendNote: () -> Unit,
     onAcknowledgeAlert: (String) -> Unit,
-    onAcknowledgeAll: () -> Unit
+    onAcknowledgeAll: () -> Unit,
+    onOpenPaywall: () -> Unit = {}
 ) {
+    val context = LocalContext.current
     val careColors = LocalMemoCareColors.current
+    val billingManager = remember { BillingManager.getInstance(context) }
+    val entitlement by billingManager.entitlement.collectAsState()
     var showOnlyUnread by remember { mutableStateOf(true) }
     val filtered = remember(state.alerts, showOnlyUnread) {
         if (showOnlyUnread) state.alerts.filter { !it.acknowledged } else state.alerts
@@ -658,6 +696,47 @@ fun CaregiverAlertsTab(
                         contentPadding = CtaButtonDefaults.TightPadding
                     ) {
                         AutoFitCtaText(text = "Mark all read", tier = CtaTextTier.COMPACT)
+                    }
+                }
+            }
+        }
+
+        if (entitlement.isTrialEndingSoon || entitlement.isTrialExpired) {
+            item(key = "alerts_trial_status_card") {
+                CareCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = careColors.warningContainer,
+                    borderColor = careColors.warning
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = if (entitlement.isTrialExpired) {
+                                "Automatic Push & Offline Alerts Paused"
+                            } else {
+                                "Push & Offline Alerts Pause in ${entitlement.daysRemainingInTrial} Day${if (entitlement.daysRemainingInTrial == 1) "" else "s"}"
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = careColors.onWarningContainer
+                        )
+                        Text(
+                            text = if (entitlement.isTrialExpired) {
+                                "You are on Free View-Only mode. Open Overview anytime to check in manually, or upgrade to MemoCare Gold to resume missed-dose & 6-hour offline alerts."
+                            } else {
+                                "Only the Caregiver pays (${entitlement.localizedRecurringPrice}). Your loved one's on-device alarms and Doctor PDFs stay free forever."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = careColors.onWarningContainer
+                        )
+                        TextButton(
+                            onClick = onOpenPaywall,
+                            contentPadding = CtaButtonDefaults.CompactPadding
+                        ) {
+                            AutoFitCtaText(text = "View MemoCare Gold Plans", tier = CtaTextTier.COMPACT)
+                        }
                     }
                 }
             }
@@ -897,11 +976,11 @@ private fun AlertDetailCard(
     }
 }
 
-private const val STALE_SYNC_THRESHOLD_MS = 4L * 60L * 60L * 1000L // 4 hours
+private const val STALE_SYNC_THRESHOLD_MS = CareCircleConstants.OFFLINE_ALERT_THRESHOLD_MILLIS // 6 hours
 
 private fun isSyncStale(millis: Long?): Boolean {
     if (millis == null || millis <= 0L) return true
-    return (System.currentTimeMillis() - millis) > STALE_SYNC_THRESHOLD_MS
+    return (System.currentTimeMillis() - millis) >= STALE_SYNC_THRESHOLD_MS
 }
 
 private fun formatLastSyncedLabel(millis: Long?): String {

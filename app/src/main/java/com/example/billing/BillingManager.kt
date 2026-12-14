@@ -104,11 +104,16 @@ class BillingManager private constructor(private val context: Context) {
             statusMessage = message
         )
 
-        // Sync tier to Firestore so Cloud Functions can enforce trial/Gold push gating
+        // Sync tier to Firestore user profile AND connected Care Circles so Cloud Functions
+        // and the patient's Today screen both know when caregiver missed-dose alerts are ending/paused.
         coroutineScope.launch(Dispatchers.IO) {
             if (repository.firestoreRepo.currentUserIdOrNull() != null) {
                 repository.firestoreRepo.updateUserPreferences(
                     subscriptionTier = tier.wireValue,
+                    trialEndsAtMillis = trialEnd
+                )
+                repository.firestoreRepo.syncCaregiverAlertStatusToCircles(
+                    tier = tier.wireValue,
                     trialEndsAtMillis = trialEnd
                 )
             }

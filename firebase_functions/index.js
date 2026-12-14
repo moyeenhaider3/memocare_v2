@@ -1,12 +1,14 @@
 const { onDocumentCreated } = require("firebase-functions/v2/firestore");
+const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { initializeApp } = require("firebase-admin/app");
-const { getFirestore } = require("firebase-admin/firestore");
+const { getFirestore, Timestamp } = require("firebase-admin/firestore");
 const { getMessaging } = require("firebase-admin/messaging");
 
 initializeApp();
 
 // Set your Firestore database ID if using a named database (default: "(default)")
 const DATABASE_ID = process.env.FIRESTORE_DATABASE_ID || "(default)";
+const OFFLINE_THRESHOLD_MS = 6 * 60 * 60 * 1000; // 6 hours
 
 function getDb() {
   return DATABASE_ID === "(default)" ? getFirestore() : getFirestore(DATABASE_ID);
@@ -130,3 +132,57 @@ exports.onJoinRequestCreated = onDocumentCreated(
     });
   }
 );
+
+/**
+ * 3. Scheduled Hourly Check: Proactively alert Trial/Gold Caregivers when a Patient's phone
+ * has not synced for 6+ hours (once per offline episode via server-only offline_alert_state).
+ */
+exports.checkOfflinePatients = onSchedule("every 60 minutes", async () => {
+  const db = getDb();
+  const cutoffMs = Date.now() - OFFLINE_THRESHOLD_MS;
+  const cutoffTs = Timestamp.fromMillis(cutoffMs);
+
+  const staleCircles = await db
+    .collection("care_circles")
+    .where("lastActiveAt", "<=", cutoffTs)
+    .get();
+
+  for (const circleDoc of staleCircles.docs) {
+    const circle = circleDoc.data() || {};
+    const caregiverUids = circle.caregiverUids || [];
+    if (!caregiverUids.length) continue;
+
+    const lastActiveMs = circle.lastActiveAt?.toMillis?.() || 0;
+    if (!lastActiveMs) continue;
+
+    // Check server-only dedup state so each offline episode alerts only once
+    const stateRef = db.collection("offline_alert_state").doc(circleDoc.id);
+    const stateSnap = await stateRef.get();
+    const prevAlertedMs = Number(stateSnap.data()?.lastAlertedSyncMillis || 0);
+    if (prevAlertedMs === lastActiveMs) continue;
+
+    const tokens = await fetchTokensForCaregivers(db, caregiverUids);
+    if (!tokens.length) continue;
+
+    const patientName = circle.patientName || "Your loved one";
+    const hoursAgo = Math.max(6, Math.floor((Date.now() - lastActiveMs) / (60 * 60 * 1000)));
+
+    await sendMulticastAndPrune(db, tokens, {
+      eventType: "PATIENT_OFFLINE",
+      eventId: `offline_${circleDoc.id}_${lastActiveMs}`,
+      circleId: circleDoc.id,
+      lastSyncMillis: String(lastActiveMs),
+      title: `${patientName}'s phone hasn't synced`,
+      body: `No sync for ${hoursAgo}h. Their phone may be offline or out of battery. Tap to check in or call.`,
+    });
+
+    await stateRef.set(
+      {
+        circleId: circleDoc.id,
+        lastAlertedSyncMillis: lastActiveMs,
+        updatedAt: Timestamp.now(),
+      },
+      { merge: true }
+    );
+  }
+});

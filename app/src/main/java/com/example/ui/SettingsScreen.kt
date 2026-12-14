@@ -330,8 +330,12 @@ fun SettingsScreen(
                             color = care.subtleText
                         )
                     } else {
+                        val noticesByUid = remember(patientCircle) {
+                            patientCircle?.caregiverAlertNotices().orEmpty().associateBy { it.caregiverUid }
+                        }
                         caregivers.forEach { cgUid ->
                             val cgName = caregiverNames[cgUid].orEmpty().ifBlank { "Family Caregiver" }
+                            val notice = noticesByUid[cgUid]
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -345,7 +349,20 @@ fun SettingsScreen(
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Icon(Icons.Rounded.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                    Text(cgName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                    Column {
+                                        Text(cgName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                        if (notice != null) {
+                                            Text(
+                                                text = if (notice.kind == com.example.firebase.CaregiverAlertNoticeKind.PAUSED) {
+                                                    "View-only mode — automatic missed-dose alerts paused"
+                                                } else {
+                                                    "Automatic alerts end in ${notice.daysRemaining}d unless caregiver upgrades"
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = care.onWarningContainer
+                                            )
+                                        }
+                                    }
                                 }
                                 TextButton(
                                     onClick = { viewModel.removeCaregiver(cgUid, cgName) },

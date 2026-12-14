@@ -201,6 +201,67 @@ fun TodayScreen(
                 }
             }
 
+            // 1.25 Dual-Sided Trial Transparency Notice (Informs Patient before/after Caregiver alerts pause)
+            val caregiverAlertNotices = patientCircle?.caregiverAlertNotices().orEmpty()
+            if (caregiverAlertNotices.isNotEmpty()) {
+                item(key = "patient_caregiver_alert_notice") {
+                    val endingSoon = caregiverAlertNotices.filter {
+                        it.kind == com.example.firebase.CaregiverAlertNoticeKind.ENDING_SOON
+                    }
+                    val paused = caregiverAlertNotices.filter {
+                        it.kind == com.example.firebase.CaregiverAlertNoticeKind.PAUSED
+                    }
+                    val title = if (paused.isNotEmpty()) {
+                        val names = paused.joinToString(", ") { it.caregiverName }
+                        "Caregiver Alerts Paused for $names"
+                    } else {
+                        val minDays = endingSoon.minOf { it.daysRemaining }
+                        val names = endingSoon.joinToString(", ") { it.caregiverName }
+                        "$names's Alert Trial Ends in $minDays Day${if (minDays == 1) "" else "s"}"
+                    }
+                    val body = if (paused.isNotEmpty()) {
+                        "Automatic missed-dose alerts to them are currently paused. They can still check your progress manually in the app, and your own reminders, alarms, and Doctor PDFs stay free forever."
+                    } else {
+                        "After their 30-day caregiver trial ends, they won't receive automatic missed-dose alerts unless they upgrade. You never need to pay — your own reminders and alarms keep working normally."
+                    }
+
+                    CareCard(
+                        containerColor = care.warningContainer,
+                        borderColor = care.warning,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("patient_caregiver_trial_notice_card")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Info,
+                                contentDescription = "Caregiver alert notice",
+                                tint = care.onWarningContainer
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = care.onWarningContainer
+                                )
+                                Text(
+                                    text = body,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = care.onWarningContainer
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // 1.5 Gentle Family Note Banner from Caregiver
             if (activeFamilyNotes.isNotEmpty()) {
                 val note = activeFamilyNotes.first()

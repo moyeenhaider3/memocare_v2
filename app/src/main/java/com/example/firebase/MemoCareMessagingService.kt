@@ -53,6 +53,11 @@ class MemoCareMessagingService : FirebaseMessagingService() {
             ?: message.notification?.body
             ?: "Open MemoCare to view the latest Care Circle update."
         val openAlerts = eventType in setOf("SKIPPED", "MISSED")
+        if (eventType == "PATIENT_OFFLINE") {
+            val circleId = data["circleId"].orEmpty()
+            val syncMs = data["lastSyncMillis"]?.toLongOrNull() ?: 0L
+            CaregiverNotificationHelper.markOfflineAlertNotified(applicationContext, circleId, syncMs)
+        }
 
         postPushNotification(
             context = applicationContext,

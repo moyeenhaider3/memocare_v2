@@ -986,3 +986,93 @@ test("app_config/android allows single-doc get for clients and denies list or wr
     patientDb.collection("app_config").doc("android").update({ isMajorUpgrade: true })
   );
 });
+
+test("caregiverAlertStatus: joined caregiver updates only own UID entry; tampering, bad tier & revoked caregiver fail", async () => {
+  await seedCircleAndInvite(true);
+  const patientDb = testEnv.authenticatedContext(PATIENT_UID).firestore();
+  const caregiverDb = testEnv.authenticatedContext(CAREGIVER_UID).firestore();
+  const strangerDb = testEnv.authenticatedContext(STRANGER_UID).firestore();
+  const circleRef = (db) => db.collection("care_circles").doc(PATIENT_UID);
+
+  // Joined caregiver can sync their own trial/tier status
+  await assertSucceeds(
+    circleRef(caregiverDb).update({
+      [`caregiverAlertStatus.${CAREGIVER_UID}`]: {
+        tier: "trial",
+        trialEndsAtMillis: Date.now() + 5 * 24 * 60 * 60 * 1000,
+        updatedAtMillis: Date.now() - 500,
+      },
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // Caregiver CANNOT write invalid tier value
+  await assertFails(
+    circleRef(caregiverDb).update({
+      [`caregiverAlertStatus.${CAREGIVER_UID}`]: {
+        tier: "platinum",
+        trialEndsAtMillis: 0,
+        updatedAtMillis: Date.now() - 400,
+      },
+      updatedAt: pastDate(400),
+    })
+  );
+
+  // Caregiver CANNOT modify another UID's key in caregiverAlertStatus
+  await assertFails(
+    circleRef(caregiverDb).update({
+      [`caregiverAlertStatus.${STRANGER_UID}`]: {
+        tier: "free",
+        trialEndsAtMillis: 0,
+        updatedAtMillis: Date.now() - 300,
+      },
+      updatedAt: pastDate(300),
+    })
+  );
+
+  // Caregiver CANNOT piggyback unauthorized circle fields alongside caregiverAlertStatus
+  await assertFails(
+    circleRef(caregiverDb).update({
+      [`caregiverAlertStatus.${CAREGIVER_UID}`]: {
+        tier: "free",
+        trialEndsAtMillis: 0,
+        updatedAtMillis: Date.now() - 250,
+      },
+      patientName: "Tampered",
+      updatedAt: pastDate(250),
+    })
+  );
+
+  // Stranger cannot update caregiverAlertStatus
+  await assertFails(
+    circleRef(strangerDb).update({
+      [`caregiverAlertStatus.${STRANGER_UID}`]: {
+        tier: "free",
+        trialEndsAtMillis: 0,
+        updatedAtMillis: Date.now() - 200,
+      },
+      updatedAt: pastDate(200),
+    })
+  );
+
+  // After patient revokes caregiver, caregiverAlertStatus update fails immediately
+  await assertSucceeds(
+    circleRef(patientDb).update({
+      memberUids: [PATIENT_UID],
+      caregiverUids: [],
+      caregiverNames: {},
+      updatedAt: pastDate(150),
+    })
+  );
+  await assertFails(
+    circleRef(caregiverDb).update({
+      [`caregiverAlertStatus.${CAREGIVER_UID}`]: {
+        tier: "free",
+        trialEndsAtMillis: 0,
+        updatedAtMillis: Date.now() - 100,
+      },
+      updatedAt: pastDate(100),
+    })
+  );
+});
+

@@ -1206,6 +1206,68 @@ class CareCircleFirestoreRepository(
         }
     }
 
+    suspend fun syncCaregiverAlertStatusToCircles(
+        tier: String,
+        trialEndsAtMillis: Long
+    ): Result<Unit> {
+        val uid = currentUserIdOrNull() ?: return Result.success(Unit)
+        val safeTier = tier.takeIf { it in listOf("free", "trial", "gold") } ?: "trial"
+        return try {
+            val circlesSnap = circlesCol().whereArrayContains("memberUids", uid).get().await()
+            val caregiverCircles = circlesSnap.documents
+                .mapNotNull { it.toObject(CareCircle::class.java, estimate) }
+                .filter { it.patientUid != uid && uid in it.caregiverUids }
+
+            val entry = mapOf(
+                "tier" to safeTier,
+                "trialEndsAtMillis" to trialEndsAtMillis.coerceAtLeast(0L),
+                "updatedAtMillis" to System.currentTimeMillis()
+            )
+            for (circle in caregiverCircles) {
+                runCatching {
+                    circlesCol().document(circle.id).update(
+                        mapOf(
+                            "caregiverAlertStatus.$uid" to entry,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun fetchCaregiverCirclesWithSyncTimestamps(): Result<List<Pair<CareCircle, Long?>>> {
+        val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
+        val path = "care_circles"
+        return try {
+            val circlesSnap = circlesCol().whereArrayContains("memberUids", uid).get().await()
+            val caregiverCircles = circlesSnap.documents
+                .mapNotNull { it.toObject(CareCircle::class.java, estimate) }
+                .filter { it.patientUid != uid }
+            val result = caregiverCircles.map { circle ->
+                val liveSnap = runCatching {
+                    liveSyncDoc(circle.id).get().await().toObject(LiveSyncSnapshot::class.java, estimate)
+                }.getOrNull()
+                val latestSyncMs = listOfNotNull(
+                    liveSnap?.updatedAt?.toDate()?.time,
+                    circle.lastActiveAt?.toDate()?.time
+                ).maxOrNull()
+                circle to latestSyncMs
+            }
+            Result.success(result)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            FirestoreErrorHandler.handleFirestoreError(e, OperationType.LIST, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun getMemberUidsForPatientCircle(): List<String> {
         val uid = currentUserIdOrNull() ?: return emptyList()
         return runCatching {

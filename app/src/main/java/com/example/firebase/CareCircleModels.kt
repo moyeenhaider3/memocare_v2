@@ -25,6 +25,8 @@ object CareCircleConstants {
     const val JOIN_STATUS_DECLINED = "DECLINED"
 
     const val INVITE_TTL_MILLIS = 72L * 60L * 60L * 1000L // 72 hours
+    const val OFFLINE_ALERT_THRESHOLD_MILLIS = 6L * 60L * 60L * 1000L // 6 hours
+    const val TRIAL_ADVANCE_NOTICE_DAYS = 7
 
     // Excludes ambiguous O, I, 0, 1 while matching ^[A-Z2-9]{6}$ in firestore.rules
     private const val CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -239,6 +241,18 @@ data class InviteRateLimit(
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
+enum class CaregiverAlertNoticeKind {
+    ENDING_SOON,
+    PAUSED
+}
+
+data class CaregiverAlertNotice(
+    val caregiverUid: String,
+    val caregiverName: String,
+    val kind: CaregiverAlertNoticeKind,
+    val daysRemaining: Int
+)
+
 @Keep
 @IgnoreExtraProperties
 data class CareCircle(
@@ -250,6 +264,7 @@ data class CareCircle(
     val memberUids: List<String> = emptyList(),
     val caregiverUids: List<String> = emptyList(),
     val caregiverNames: Map<String, String> = emptyMap(),
+    val caregiverAlertStatus: Map<String, Map<String, Any>> = emptyMap(),
     val remindersPaused: Boolean = false,
     val breakfastHour: Int = 8,
     val breakfastMinute: Int = 0,
@@ -261,6 +276,50 @@ data class CareCircle(
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
+    /**
+     * Returns advance-warning or paused notices for active caregivers so the patient is
+     * clearly informed before and after a caregiver's automatic missed-dose alerts pause.
+     */
+    fun caregiverAlertNotices(nowMillis: Long = System.currentTimeMillis()): List<CaregiverAlertNotice> {
+        val dayMs = 24L * 60L * 60L * 1000L
+        return caregiverUids.mapNotNull { cgUid ->
+            val raw = caregiverAlertStatus[cgUid] ?: return@mapNotNull null
+            val tier = (raw["tier"] as? String).orEmpty()
+            val trialEnds = (raw["trialEndsAtMillis"] as? Number)?.toLong() ?: 0L
+            val name = caregiverNames[cgUid]?.takeIf { it.isNotBlank() } ?: "Your caregiver"
+            when (tier) {
+                "gold" -> null
+                "free" -> CaregiverAlertNotice(
+                    caregiverUid = cgUid,
+                    caregiverName = name,
+                    kind = CaregiverAlertNoticeKind.PAUSED,
+                    daysRemaining = 0
+                )
+                "trial" -> {
+                    if (trialEnds <= 0L) return@mapNotNull null
+                    val remainingMs = (trialEnds - nowMillis).coerceAtLeast(0L)
+                    val remainingDays = if (remainingMs == 0L) 0 else ((remainingMs + dayMs - 1L) / dayMs).toInt()
+                    when {
+                        remainingDays == 0 -> CaregiverAlertNotice(
+                            caregiverUid = cgUid,
+                            caregiverName = name,
+                            kind = CaregiverAlertNoticeKind.PAUSED,
+                            daysRemaining = 0
+                        )
+                        remainingDays <= CareCircleConstants.TRIAL_ADVANCE_NOTICE_DAYS -> CaregiverAlertNotice(
+                            caregiverUid = cgUid,
+                            caregiverName = name,
+                            kind = CaregiverAlertNoticeKind.ENDING_SOON,
+                            daysRemaining = remainingDays
+                        )
+                        else -> null
+                    }
+                }
+                else -> null
+            }
+        }
+    }
+
     fun toCreateMap(): Map<String, Any> = mapOf(
         "patientUid" to patientUid,
         "patientName" to patientName.ifBlank { "Loved One" }.take(100),
@@ -269,6 +328,7 @@ data class CareCircle(
         "memberUids" to memberUids.distinct().take(12),
         "caregiverUids" to caregiverUids.distinct().take(10),
         "caregiverNames" to caregiverNames.entries.take(10).associate { it.key to it.value.take(100) },
+        "caregiverAlertStatus" to caregiverAlertStatus,
         "remindersPaused" to remindersPaused,
         "breakfastHour" to breakfastHour.coerceIn(0, 23),
         "breakfastMinute" to breakfastMinute.coerceIn(0, 59),

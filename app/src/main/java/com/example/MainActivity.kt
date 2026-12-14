@@ -46,6 +46,7 @@ import com.example.firebase.FirestoreErrorHandler
 import com.example.firebase.GoogleAuthHelper
 import com.example.firebase.MemoCareMessagingService
 import com.example.firebase.OperationType
+import com.example.firebase.PatientHeartbeatWorker
 import com.example.firebase.UserProfile
 import com.example.ui.AuthScreen
 import com.example.ui.CareViewModel
@@ -209,6 +210,7 @@ class MainActivity : ComponentActivity() {
                 if (signedInUser == null) {
                     LaunchedEffect(Unit) {
                         CaregiverAlertWorker.cancelPeriodicChecks(applicationContext)
+                        PatientHeartbeatWorker.cancelPeriodicHeartbeat(applicationContext)
                     }
                     AuthScreen()
                 } else {
@@ -370,6 +372,7 @@ private fun AuthenticatedMemoCareRoot(
         CareCircleConstants.ROLE_CAREGIVER -> {
             val bgAlertsEnabled = userProfile?.backgroundAlertsEnabled ?: true
             LaunchedEffect(uid, bgAlertsEnabled) {
+                PatientHeartbeatWorker.cancelPeriodicHeartbeat(context.applicationContext)
                 if (bgAlertsEnabled) {
                     CaregiverAlertWorker.schedulePeriodicChecks(context.applicationContext)
                 } else {
@@ -421,6 +424,7 @@ private fun AuthenticatedMemoCareRoot(
             // Patient Mode
             LaunchedEffect(uid) {
                 CaregiverAlertWorker.cancelPeriodicChecks(context.applicationContext)
+                PatientHeartbeatWorker.schedulePeriodicHeartbeat(context.applicationContext)
             }
 
             val careViewModel: CareViewModel = viewModel(
@@ -500,6 +504,7 @@ private fun AuthenticatedMemoCareRoot(
                         GoogleAuthHelper.signOutSafely(context) {
                             careViewModel.detachCloudSync()
                             CaregiverAlertWorker.cancelPeriodicChecks(context.applicationContext)
+                            PatientHeartbeatWorker.cancelPeriodicHeartbeat(context.applicationContext)
                         }
                     }
                 }

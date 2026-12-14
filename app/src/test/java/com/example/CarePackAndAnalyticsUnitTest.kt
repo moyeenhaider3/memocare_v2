@@ -158,30 +158,45 @@ class CarePackAndAnalyticsUnitTest {
     }
 
     @Test
-    fun `InviteLinkHelper generates and parses Play Store referrer and memocare deep links`() {
+    fun `InviteLinkHelper generates tappable HTTPS App Link and parses HTTPS, Play referrer, and memocare fallback`() {
         val code = "mc4k9p"
+        val appLink = InviteLinkHelper.buildAppLinkInviteUrl(code)
         val playUrl = InviteLinkHelper.buildPlayStoreInviteUrl(code)
         val deepLink = InviteLinkHelper.buildDeepLinkUrl(code)
 
+        assertEquals("https://moyeenhaider3.github.io/memocare/join?code=MC4K9P", appLink)
         assertTrue(playUrl.contains("io.github.moyeenhaider3.memocare"))
         assertTrue(playUrl.contains("referrer=invite_code%3DMC4K9P"))
         assertEquals("memocare://join?code=MC4K9P", deepLink)
 
+        val appLinkIntent = Intent(Intent.ACTION_VIEW, Uri.parse(appLink))
         val deepLinkIntent = Intent(Intent.ACTION_VIEW, Uri.parse(deepLink))
+        assertEquals("MC4K9P", InviteLinkHelper.extractInviteCodeFromIntent(appLinkIntent))
         assertEquals("MC4K9P", InviteLinkHelper.extractInviteCodeFromIntent(deepLinkIntent))
         assertEquals("MC4K9P", InviteLinkHelper.extractInviteCodeFromReferrerString("invite_code=mc4k9p&utm_source=wa"))
         assertNull(InviteLinkHelper.extractInviteCodeFromReferrerString("utm_source=organic"))
 
-        val message = InviteLinkHelper.buildCaregiverInviteMessage(
+        val caregiverMessage = InviteLinkHelper.buildCaregiverInviteMessage(
             caregiverName = "Sara",
             patientName = "Mom",
             code = code,
             draftCount = 2
         )
-        assertTrue(message.contains(playUrl))
-        assertTrue(message.contains(deepLink))
-        assertTrue(message.contains("MC4K9P"))
-        assertTrue(message.contains("72 hours"))
-        assertTrue(message.contains("approve", ignoreCase = true))
+        assertTrue(caregiverMessage.contains(appLink))
+        assertFalse(
+            "Shared WhatsApp/SMS invite should not expose raw memocare:// scheme",
+            caregiverMessage.contains("memocare://")
+        )
+        assertTrue(caregiverMessage.contains("MC4K9P"))
+        assertTrue(caregiverMessage.contains("72 hours"))
+        assertTrue(caregiverMessage.contains("approve", ignoreCase = true))
+
+        val patientMessage = InviteLinkHelper.buildPatientInviteMessage(
+            patientName = "Mom",
+            code = code
+        )
+        assertTrue(patientMessage.contains(appLink))
+        assertFalse(patientMessage.contains("memocare://"))
+        assertTrue(patientMessage.contains("MC4K9P"))
     }
 }

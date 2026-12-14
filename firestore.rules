@@ -268,7 +268,7 @@ service cloud.firestore {
       let data = incoming();
       return data.keys().hasOnly([
           'patientUid', 'patientName', 'patientPhone', 'inviteCode',
-          'memberUids', 'caregiverUids', 'caregiverNames',
+          'memberUids', 'caregiverUids', 'caregiverNames', 'caregiverAlertStatus',
           'remindersPaused',
           'breakfastHour', 'breakfastMinute',
           'lunchHour', 'lunchMinute',
@@ -282,6 +282,7 @@ service cloud.firestore {
         && isValidMemberUids(circleId, data.memberUids)
         && data.caregiverUids is list && data.caregiverUids.size() <= 10
         && data.caregiverNames is map && data.caregiverNames.size() <= 10
+        && (!('caregiverAlertStatus' in data) || (data.caregiverAlertStatus is map && data.caregiverAlertStatus.size() <= 10))
         && data.remindersPaused is bool
         && isValidHour(data.breakfastHour) && isValidMinute(data.breakfastMinute)
         && isValidHour(data.lunchHour) && isValidMinute(data.lunchMinute)
@@ -332,6 +333,26 @@ service cloud.firestore {
         && isRecentTimestamp(incoming().updatedAt);
     }
 
+    function isCaregiverOwnAlertStatusUpdate(circleId) {
+      let prevMap = ('caregiverAlertStatus' in existing() && existing().caregiverAlertStatus is map)
+        ? existing().caregiverAlertStatus
+        : {};
+      let nextMap = incoming().caregiverAlertStatus;
+      let myEntry = nextMap[request.auth.uid];
+      return request.auth.uid in existing().caregiverUids
+        && affectedKeys().hasOnly(['caregiverAlertStatus', 'updatedAt'])
+        && nextMap is map
+        && nextMap.size() <= 10
+        && nextMap.diff(prevMap).affectedKeys().hasOnly([request.auth.uid])
+        && request.auth.uid in nextMap
+        && myEntry is map
+        && myEntry.keys().hasOnly(['tier', 'trialEndsAtMillis', 'updatedAtMillis'])
+        && myEntry.tier in ['free', 'trial', 'gold']
+        && myEntry.trialEndsAtMillis is int && myEntry.trialEndsAtMillis >= 0
+        && myEntry.updatedAtMillis is int && myEntry.updatedAtMillis >= 0
+        && isRecentTimestamp(incoming().updatedAt);
+    }
+
     match /care_circles/{circleId} {
       allow get: if isOwner(circleId) || isExistingMember();
       allow list: if isExistingMember();
@@ -347,6 +368,7 @@ service cloud.firestore {
       allow update: if isSignedIn() && resource != null && (
         isPatientCircleUpdate(circleId)
         || isCaregiverCircleSettingsUpdate(circleId)
+        || isCaregiverOwnAlertStatusUpdate(circleId)
         || isCaregiverLeaveCircle(circleId)
       );
       allow delete: if isOwner(circleId);
