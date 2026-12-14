@@ -59,6 +59,7 @@ fun CaregiverShell(
 
     var selectedTab by remember { mutableStateOf(if (initialOpenAlerts) "alerts" else "overview") }
     var showJoinAnotherScreen by remember { mutableStateOf(false) }
+    var showSetupWizard by remember { mutableStateOf(false) }
     var showNoteSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(initialOpenAlerts) {
@@ -73,12 +74,31 @@ fun CaregiverShell(
         }
     }
 
-    // If caregiver has no joined circles yet, show JoinCareCircleScreen directly
+    if (showSetupWizard) {
+        CaregiverSetupWizardScreen(
+            isBusy = state.isActionBusy,
+            errorMessage = state.errorMessage,
+            onCreateDraftInvite = { patientName, drafts, onCreated ->
+                viewModel.createCaregiverDraftInvite(patientName, drafts, onCreated)
+            },
+            onDone = {
+                showSetupWizard = false
+                showJoinAnotherScreen = false
+            },
+            onBack = { showSetupWizard = false }
+        )
+        return
+    }
+
+    // If caregiver has no joined circles yet, show Caregiver Setup / Join screen directly
     if (!state.isLoading && state.circles.isEmpty()) {
         JoinCareCircleScreen(
             isBusy = state.isActionBusy,
             errorMessage = state.errorMessage,
+            pendingApprovalMessage = state.pendingApprovalMessage,
+            pendingDraftInvites = state.pendingDraftInvites,
             canCancel = false,
+            onStartSetupWizard = { showSetupWizard = true },
             onJoinWithCode = { code -> viewModel.joinCircleByCode(code) },
             onSwitchToPatientMode = onSwitchToPatientMode
         )
@@ -90,7 +110,10 @@ fun CaregiverShell(
         JoinCareCircleScreen(
             isBusy = state.isActionBusy,
             errorMessage = state.errorMessage,
+            pendingApprovalMessage = state.pendingApprovalMessage,
+            pendingDraftInvites = state.pendingDraftInvites,
             canCancel = true,
+            onStartSetupWizard = { showSetupWizard = true },
             onJoinWithCode = { code ->
                 viewModel.joinCircleByCode(code) { showJoinAnotherScreen = false }
             },
@@ -188,7 +211,7 @@ fun CaregiverShell(
                         onSaveReminder = viewModel::saveRemoteReminder,
                         onToggleActive = viewModel::toggleRemoteReminderActive,
                         onDeleteReminder = viewModel::deleteRemoteReminder,
-                        onInstallCarePack = viewModel::installRemoteCarePack,
+                        onInstallConfirmedTemplate = viewModel::installRemoteConfirmedTemplate,
                         onUpdateMealTimes = { bh, bm, lh, lm, dh, dm ->
                             val c = state.selectedCircle ?: return@CaregiverRoutinesTab
                             viewModel.updateMealTimesAndPause(c.remindersPaused, bh, bm, lh, lm, dh, dm)

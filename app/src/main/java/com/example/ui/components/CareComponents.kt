@@ -424,17 +424,5 @@ fun SkipReasonDialog(
 }
 
 fun hasMissingCriticalPermissions(context: Context): Boolean {
-    val notifMissing = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.POST_NOTIFICATIONS
-        ) != PackageManager.PERMISSION_GRANTED
-    } else false
-
-    val exactMissing = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
-        am?.canScheduleExactAlarms() == false
-    } else false
-
-    return notifMissing || exactMissing
+    return com.example.util.AlarmReadinessChecker.check(context).hasCriticalRisk
 }

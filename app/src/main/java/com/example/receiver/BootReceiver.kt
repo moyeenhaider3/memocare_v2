@@ -32,7 +32,11 @@ class BootReceiver : BroadcastReceiver() {
                 val db = AppDatabase.getDatabase(context.applicationContext)
                 val repo = ReminderRepository(db.reminderDao(), context.applicationContext)
                 repo.performDailyResetIfNeeded()
-                repo.rescheduleAllActiveAlarms()
+                if (action == Intent.ACTION_TIMEZONE_CHANGED || action == Intent.ACTION_TIME_CHANGED) {
+                    repo.recalculateAllScheduledTimes()
+                } else {
+                    repo.rescheduleAllActiveAlarms()
+                }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to reschedule alarms after $action", e)
             } finally {

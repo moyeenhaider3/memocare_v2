@@ -1,15 +1,12 @@
 package com.example.ui
 
 import android.Manifest
-import android.app.AlarmManager
-import android.app.NotificationManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
-import android.os.PowerManager
-import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -25,16 +22,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.widget.Toast
+import com.example.analytics.InviteChannel
+import com.example.analytics.MemoCareAnalytics
+import com.example.analytics.PairingDirection
 import com.example.billing.BillingManager
 import com.example.ui.components.AutoFitCtaText
 import com.example.ui.components.CareCard
@@ -43,8 +39,9 @@ import com.example.ui.components.CtaButtonDefaults
 import com.example.ui.components.CtaTextTier
 import com.example.ui.theme.LocalMemoCareColors
 import com.example.ui.theme.MemoCareThemeMode
+import com.example.util.AlarmReadinessChecker
+import com.example.util.InviteLinkHelper
 import com.example.util.TimeFormatters
-import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
 @Composable
@@ -52,6 +49,7 @@ fun SettingsScreen(
     viewModel: CareViewModel,
     onOpenGuide: () -> Unit,
     onOpenPaywall: () -> Unit,
+    onOpenGuidedPermissions: () -> Unit = {},
     onSwitchToCaregiverMode: () -> Unit,
     onSignOut: () -> Unit
 ) {
@@ -59,11 +57,13 @@ fun SettingsScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val prefs by viewModel.prefsState.collectAsStateWithLifecycle()
     val patientCircle by viewModel.patientCircle.collectAsStateWithLifecycle()
+    val pendingJoinRequests by viewModel.pendingJoinRequests.collectAsStateWithLifecycle()
     val careCircleBusy by viewModel.careCircleBusy.collectAsStateWithLifecycle()
     val care = LocalMemoCareColors.current
 
     val billingManager = remember { BillingManager.getInstance(context) }
-    val isSubscribed by billingManager.isSubscribed.collectAsState()
+    val entitlement by billingManager.entitlement.collectAsState()
+    val isSubscribed = entitlement.isSubscribed
 
     // Local editable fields synced with prefs
     var userName by remember(prefs.userName) { mutableStateOf(prefs.userName) }
@@ -88,7 +88,7 @@ fun SettingsScreen(
         permRefreshTick++
     }
 
-    val permStatus = remember(permRefreshTick) { inspectReliabilityPermissions(context) }
+    val permStatus = remember(permRefreshTick) { AlarmReadinessChecker.check(context) }
 
     Box(
         modifier = Modifier
@@ -119,7 +119,7 @@ fun SettingsScreen(
 
                 SettingsSectionCard(title = "Care Circle & Family Sync", icon = Icons.Rounded.Diversity1) {
                     Text(
-                        text = "Share this 6-character code with a trusted family member. They enter it from their own Google account in Caregiver Mode to monitor missed or skipped alerts and help manage routines.",
+                        text = "Share this 6-character code with a trusted family member. Codes expire in 72 hours, and you must explicitly approve every caregiver before anything is shared.",
                         style = MaterialTheme.typography.bodySmall,
                         color = care.subtleText
                     )
@@ -137,7 +137,7 @@ fun SettingsScreen(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text(
-                                text = "YOUR CARE CIRCLE CODE",
+                                text = "YOUR CARE CIRCLE CODE (72H EXPIRY)",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 fontWeight = FontWeight.Bold
@@ -155,37 +155,48 @@ fun SettingsScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                FilledTonalButton(
+                                Button(
                                     onClick = {
                                         if (inviteCode.isNotBlank()) {
-                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                            cm.setPrimaryClip(ClipData.newPlainText("MemoCare Code", inviteCode))
-                                            Toast.makeText(context, "Code $inviteCode copied", Toast.LENGTH_SHORT).show()
+                                            val msg = InviteLinkHelper.buildPatientInviteMessage(
+                                                patientName = prefs.userName,
+                                                code = inviteCode
+                                            )
+                                            InviteLinkHelper.shareViaWhatsApp(context, msg)
+                                            MemoCareAnalytics.trackInviteSent(
+                                                context,
+                                                InviteChannel.WHATSAPP,
+                                                PairingDirection.PATIENT_FIRST
+                                            )
                                         }
                                     },
                                     enabled = inviteCode.isNotBlank(),
                                     modifier = Modifier
                                         .weight(1f)
                                         .heightIn(min = 48.dp)
-                                        .testTag("settings_copy_code_button"),
+                                        .testTag("settings_share_whatsapp_button"),
                                     shape = RoundedCornerShape(12.dp),
                                     contentPadding = CtaButtonDefaults.CompactPadding
                                 ) {
                                     CtaButtonContent(
-                                        text = "Copy",
-                                        leadingIcon = Icons.Rounded.ContentCopy,
+                                        text = "WhatsApp",
+                                        leadingIcon = Icons.Rounded.Chat,
                                         tier = CtaTextTier.COMPACT
                                     )
                                 }
-                                Button(
+                                FilledTonalButton(
                                     onClick = {
                                         if (inviteCode.isNotBlank()) {
-                                            val shareText = "Join my MemoCare Care Circle using code: $inviteCode\nOpen MemoCare, choose Caregiver Mode, and enter this 6-character code."
-                                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                                type = "text/plain"
-                                                putExtra(Intent.EXTRA_TEXT, shareText)
-                                            }
-                                            safeStartActivity(context, Intent.createChooser(shareIntent, "Share Care Circle Code"))
+                                            val msg = InviteLinkHelper.buildPatientInviteMessage(
+                                                patientName = prefs.userName,
+                                                code = inviteCode
+                                            )
+                                            InviteLinkHelper.shareViaSms(context, msg)
+                                            MemoCareAnalytics.trackInviteSent(
+                                                context,
+                                                InviteChannel.SMS,
+                                                PairingDirection.PATIENT_FIRST
+                                            )
                                         }
                                     },
                                     enabled = inviteCode.isNotBlank(),
@@ -197,23 +208,110 @@ fun SettingsScreen(
                                     contentPadding = CtaButtonDefaults.CompactPadding
                                 ) {
                                     CtaButtonContent(
-                                        text = "Share",
-                                        leadingIcon = Icons.Rounded.Share,
+                                        text = "SMS",
+                                        leadingIcon = Icons.Rounded.Sms,
                                         tier = CtaTextTier.COMPACT
                                     )
                                 }
                             }
-                            TextButton(
-                                onClick = { viewModel.regenerateCareCircleCode() },
-                                enabled = !careCircleBusy,
-                                modifier = Modifier.testTag("settings_regenerate_code_button"),
-                                contentPadding = CtaButtonDefaults.CompactPadding
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                CtaButtonContent(
-                                    text = "Generate New Code",
-                                    leadingIcon = Icons.Rounded.Refresh,
-                                    tier = CtaTextTier.COMPACT
-                                )
+                                TextButton(
+                                    onClick = {
+                                        if (inviteCode.isNotBlank()) {
+                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                            cm.setPrimaryClip(ClipData.newPlainText("MemoCare Code", inviteCode))
+                                            Toast.makeText(context, "Code $inviteCode copied", Toast.LENGTH_SHORT).show()
+                                            MemoCareAnalytics.trackInviteSent(
+                                                context,
+                                                InviteChannel.CODE_COPY,
+                                                PairingDirection.PATIENT_FIRST
+                                            )
+                                        }
+                                    },
+                                    enabled = inviteCode.isNotBlank(),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("settings_copy_code_button"),
+                                    contentPadding = CtaButtonDefaults.CompactPadding
+                                ) {
+                                    CtaButtonContent(
+                                        text = "Copy Code",
+                                        leadingIcon = Icons.Rounded.ContentCopy,
+                                        tier = CtaTextTier.COMPACT
+                                    )
+                                }
+                                TextButton(
+                                    onClick = { viewModel.regenerateCareCircleCode() },
+                                    enabled = !careCircleBusy,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("settings_regenerate_code_button"),
+                                    contentPadding = CtaButtonDefaults.CompactPadding
+                                ) {
+                                    CtaButtonContent(
+                                        text = "Refresh Code",
+                                        leadingIcon = Icons.Rounded.Refresh,
+                                        tier = CtaTextTier.COMPACT
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (pendingJoinRequests.isNotEmpty()) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                        Text(
+                            text = "Pending Caregiver Requests (${pendingJoinRequests.size})",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        pendingJoinRequests.forEach { req ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = req.caregiverName.ifBlank { "Family Caregiver" },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "Will see today's Done/Skipped/Missed status, last-synced time, and can help edit schedules.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = care.subtleText
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedButton(
+                                            onClick = { viewModel.declineJoinRequest(req) },
+                                            enabled = !careCircleBusy,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp),
+                                            contentPadding = CtaButtonDefaults.CompactPadding
+                                        ) {
+                                            AutoFitCtaText(text = "Decline", tier = CtaTextTier.COMPACT, color = care.skipped)
+                                        }
+                                        Button(
+                                            onClick = { viewModel.approveJoinRequest(req) },
+                                            enabled = !careCircleBusy,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp),
+                                            contentPadding = CtaButtonDefaults.CompactPadding
+                                        ) {
+                                            AutoFitCtaText(text = "Approve", tier = CtaTextTier.COMPACT)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -522,9 +620,25 @@ fun SettingsScreen(
                 }
             }
 
-            // 5. 5-Point Alarm Reliability Checklist + Safe Preview Button
+            // 5. Play-Compliant Alarm Reliability Checklist + Guided Setup & Test Alert
             item(key = "alarm_reliability") {
-                SettingsSectionCard(title = "Alarm Reliability Checklist", icon = Icons.Rounded.VerifiedUser) {
+                SettingsSectionCard(title = "Alarm Reliability & Test Alert", icon = Icons.Rounded.VerifiedUser) {
+                    if (permStatus.hasCriticalRisk) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = care.skippedContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = permStatus.missingCriticalSummary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = care.skipped,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
+                    }
+
                     ReliabilityRow(
                         title = "Notifications",
                         granted = permStatus.notificationsGranted,
@@ -532,74 +646,64 @@ fun SettingsScreen(
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                 notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                             } else {
-                                openAppNotificationSettings(context)
+                                AlarmReadinessChecker.openNotificationSettings(context)
                             }
                         }
                     )
                     ReliabilityRow(
                         title = "Exact Alarm Timing",
                         granted = permStatus.exactAlarmsGranted,
-                        onAction = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                safeStartActivity(
-                                    context,
-                                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
-                                        data = Uri.parse("package:${context.packageName}")
-                                    }
-                                )
-                            }
-                        }
+                        onAction = { AlarmReadinessChecker.openExactAlarmSettings(context) }
                     )
                     ReliabilityRow(
                         title = "Full-Screen Lock Alerts",
-                        granted = permStatus.fullScreenGranted,
-                        onAction = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                                safeStartActivity(
-                                    context,
-                                    Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
-                                        data = Uri.parse("package:${context.packageName}")
-                                    }
-                                )
-                            } else {
-                                openAppNotificationSettings(context)
-                            }
-                        }
-                    )
-                    ReliabilityRow(
-                        title = "Display Over Other Apps",
-                        granted = permStatus.overlayGranted,
-                        onAction = {
-                            safeStartActivity(
-                                context,
-                                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).apply {
-                                    data = Uri.parse("package:${context.packageName}")
-                                }
-                            )
-                        }
+                        granted = permStatus.fullScreenIntentGranted,
+                        onAction = { AlarmReadinessChecker.openFullScreenIntentSettings(context) }
                     )
                     ReliabilityRow(
                         title = "Unrestricted Battery",
                         granted = permStatus.batteryUnrestricted,
+                        onAction = { AlarmReadinessChecker.openBatterySettings(context) }
+                    )
+                    ReliabilityRow(
+                        title = "Test Alert Confirmed",
+                        granted = permStatus.testAlertPassed,
                         onAction = {
-                            // Play-policy-compliant system battery optimization settings
-                            safeStartActivity(
-                                context,
-                                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                            )
+                            val testIntent = Intent(context, AlertActivity::class.java).apply {
+                                putExtra(AlertActivity.EXTRA_IS_TEST_ALERT, true)
+                                putExtra("REMINDER_NAME", "Test Reminder Alert")
+                                putExtra("REMINDER_NOTES", "If you can see and hear this, your alarms work.")
+                                putExtra("REMINDER_TYPE", "Medical")
+                            }
+                            context.startActivity(testIntent)
                         }
                     )
 
                     Spacer(modifier = Modifier.height(4.dp))
+                    Button(
+                        onClick = onOpenGuidedPermissions,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 50.dp)
+                            .testTag("settings_open_guided_permissions_button"),
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = CtaButtonDefaults.StandardPadding
+                    ) {
+                        CtaButtonContent(
+                            text = "Open Step-by-Step Alarm Setup",
+                            leadingIcon = Icons.Rounded.Checklist,
+                            tier = CtaTextTier.PRIMARY
+                        )
+                    }
                     FilledTonalButton(
                         onClick = {
-                            val previewIntent = Intent(context, AlertActivity::class.java).apply {
-                                putExtra("PREVIEW_MODE", true)
-                                putExtra("REMINDER_NAME", "Morning Blood Sugar Check")
-                                putExtra("REMINDER_NOTES", "Sample spoken alert preview. Tap Done to close.")
+                            val testIntent = Intent(context, AlertActivity::class.java).apply {
+                                putExtra(AlertActivity.EXTRA_IS_TEST_ALERT, true)
+                                putExtra("REMINDER_NAME", "Test Reminder Alert")
+                                putExtra("REMINDER_NOTES", "If you can see and hear this clearly, your alarms are ready.")
                                 putExtra("REMINDER_TYPE", "Medical")
                             }
-                            context.startActivity(previewIntent)
+                            context.startActivity(testIntent)
                         },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -609,7 +713,7 @@ fun SettingsScreen(
                         contentPadding = CtaButtonDefaults.StandardPadding
                     ) {
                         CtaButtonContent(
-                            text = "Preview Alert Screen & Voice",
+                            text = "Run 5-Second Test Alert",
                             leadingIcon = Icons.Rounded.PlayCircle,
                             tier = CtaTextTier.PRIMARY
                         )
@@ -633,12 +737,16 @@ fun SettingsScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = if (isSubscribed) "MemoCare Gold Active" else "MemoCare Gold",
+                                    text = when {
+                                        isSubscribed -> "MemoCare Gold Active"
+                                        entitlement.daysRemainingInTrial > 0 -> "Free Trial (${entitlement.daysRemainingInTrial} days left)"
+                                        else -> "Free Core Plan"
+                                    },
                                     style = MaterialTheme.typography.titleMedium
                                 )
                                 Text(
-                                    text = if (isSubscribed) "Thank you for supporting MemoCare."
-                                    else "Explore full caregiver features with a 30-day free trial.",
+                                    text = if (isSubscribed) "Cloud caregiver alerts & reports are active."
+                                    else "On-device alarms are always free. View pricing & cloud plans.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = care.subtleText
                                 )
@@ -814,53 +922,5 @@ private fun ReliabilityRow(
                 AutoFitCtaText(text = "Enable", tier = CtaTextTier.COMPACT)
             }
         }
-    }
-}
-
-private data class ReliabilityPermissions(
-    val notificationsGranted: Boolean,
-    val exactAlarmsGranted: Boolean,
-    val fullScreenGranted: Boolean,
-    val overlayGranted: Boolean,
-    val batteryUnrestricted: Boolean
-)
-
-private fun inspectReliabilityPermissions(context: Context): ReliabilityPermissions {
-    val notif = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
-            PackageManager.PERMISSION_GRANTED
-    } else true
-
-    val exact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
-        am?.canScheduleExactAlarms() == true
-    } else true
-
-    val fullScreen = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-        nm?.canUseFullScreenIntent() == true
-    } else true
-
-    val overlay = Settings.canDrawOverlays(context)
-
-    val battery = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-        pm?.isIgnoringBatteryOptimizations(context.packageName) == true
-    } else true
-
-    return ReliabilityPermissions(notif, exact, fullScreen, overlay, battery)
-}
-
-private fun openAppNotificationSettings(context: Context) {
-    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-    }
-    safeStartActivity(context, intent)
-}
-
-private fun safeStartActivity(context: Context, intent: Intent) {
-    try {
-        context.startActivity(intent)
-    } catch (_: Exception) {
     }
 }

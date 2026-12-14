@@ -81,12 +81,20 @@ service cloud.firestore {
         && isValidMemberUids(circleId, incoming().memberUids);
     }
 
+    function isNotRateLimited(uid) {
+      let rlPath = /databases/$(database)/documents/invite_rate_limits/$(uid);
+      return !exists(rlPath)
+        || !('lockedUntil' in get(rlPath).data)
+        || get(rlPath).data.lockedUntil <= request.time;
+    }
+
     // ─── /users/{userId} ─────────────────────────────────────────────
     function isValidUserPayload(userId) {
       let data = incoming();
       return data.keys().hasOnly([
           'uid', 'displayName', 'email', 'photoUrl', 'role',
           'activeCircleId', 'phoneNumber', 'backgroundAlertsEnabled',
+          'subscriptionTier', 'trialEndsAtMillis',
           'createdAt', 'updatedAt'
         ])
         && data.uid == userId
@@ -97,6 +105,8 @@ service cloud.firestore {
         && (!('activeCircleId' in data) || (data.activeCircleId is string && data.activeCircleId.size() <= 128))
         && (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 32))
         && (!('backgroundAlertsEnabled' in data) || data.backgroundAlertsEnabled is bool)
+        && (!('subscriptionTier' in data) || data.subscriptionTier in ['free', 'trial', 'gold'])
+        && (!('trialEndsAtMillis' in data) || (data.trialEndsAtMillis is int && data.trialEndsAtMillis >= 0))
         && isRecentTimestamp(data.createdAt)
         && isRecentTimestamp(data.updatedAt);
     }
@@ -113,44 +123,144 @@ service cloud.firestore {
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt;
       allow delete: if isOwner(userId);
+
+      // ─── /users/{userId}/fcm_tokens/{tokenId} ──────────────────────
+      match /fcm_tokens/{tokenId} {
+        allow get, list: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && isValidId(tokenId)
+          && incoming().keys().hasOnly(['token', 'platform', 'updatedAt'])
+          && incoming().token is string && incoming().token.size() >= 10 && incoming().token.size() <= 512
+          && incoming().platform == 'android'
+          && isRecentTimestamp(incoming().updatedAt);
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    // ─── /invite_rate_limits/{userId} ────────────────────────────────
+    match /invite_rate_limits/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create, update: if isOwner(userId)
+        && incoming().keys().hasOnly(['uid', 'failedCount', 'windowStartedAt', 'lockedUntil', 'updatedAt'])
+        && incoming().uid == userId
+        && incoming().failedCount is int && incoming().failedCount >= 0 && incoming().failedCount <= 50
+        && isRecentTimestamp(incoming().windowStartedAt)
+        && incoming().lockedUntil is timestamp
+        && incoming().lockedUntil <= request.time + duration.value(3600, 's')
+        && isRecentTimestamp(incoming().updatedAt);
+      allow delete: if isOwner(userId);
     }
 
     // ─── /circle_invites/{inviteCode} ────────────────────────────────
-    function isValidInviteCreate(inviteCode) {
+    function isValidPatientInviteCreate(inviteCode) {
       let data = incoming();
-      return data.keys().hasOnly(['code', 'circleId', 'patientUid', 'patientName', 'active', 'createdAt'])
+      return data.keys().hasOnly([
+          'code', 'circleId', 'patientUid', 'patientName',
+          'direction', 'active', 'consumed', 'expiresAt', 'createdAt'
+        ])
         && data.code == inviteCode
         && data.circleId == request.auth.uid
         && data.patientUid == request.auth.uid
+        && (!('direction' in data) || data.direction == 'patient_to_caregiver')
         && data.patientName is string && data.patientName.size() >= 1 && data.patientName.size() <= 100
         && data.active is bool
+        && (!('consumed' in data) || data.consumed == false)
+        && (!('expiresAt' in data) || (data.expiresAt is timestamp && data.expiresAt > request.time && data.expiresAt <= request.time + duration.value(604800, 's')))
         && isRecentTimestamp(data.createdAt);
     }
 
-    function isValidInviteUpdate(inviteCode) {
+    function isValidCaregiverDraftInviteCreate(inviteCode) {
       let data = incoming();
-      return affectedKeys().hasOnly(['active', 'patientName'])
+      return data.keys().hasOnly([
+          'code', 'direction', 'caregiverUid', 'caregiverName',
+          'patientName', 'draftReminders', 'active', 'consumed',
+          'claimedByPatientUid', 'claimedCircleId', 'expiresAt', 'createdAt', 'updatedAt'
+        ])
+        && data.code == inviteCode
+        && data.direction == 'caregiver_to_patient'
+        && data.caregiverUid == request.auth.uid
+        && data.caregiverName is string && data.caregiverName.size() >= 1 && data.caregiverName.size() <= 100
+        && data.patientName is string && data.patientName.size() >= 1 && data.patientName.size() <= 100
+        && data.draftReminders is list && data.draftReminders.size() <= 20
+        && data.active == true
+        && data.consumed == false
+        && data.claimedByPatientUid == ''
+        && data.claimedCircleId == ''
+        && data.expiresAt is timestamp
+        && data.expiresAt > request.time
+        && data.expiresAt <= request.time + duration.value(604800, 's')
+        && isRecentTimestamp(data.createdAt)
+        && isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidPatientInviteUpdate(inviteCode) {
+      let data = incoming();
+      return existing().patientUid == request.auth.uid
+        && affectedKeys().hasOnly(['active', 'patientName', 'expiresAt'])
         && data.code == inviteCode
         && data.patientUid == existing().patientUid
         && data.circleId == existing().circleId
         && data.createdAt == existing().createdAt
         && data.active is bool
-        && data.patientName is string && data.patientName.size() >= 1 && data.patientName.size() <= 100;
+        && data.patientName is string && data.patientName.size() >= 1 && data.patientName.size() <= 100
+        && (!('expiresAt' in data) || data.expiresAt is timestamp);
+    }
+
+    function isValidCaregiverDraftOwnerUpdate(inviteCode) {
+      let data = incoming();
+      return existing().direction == 'caregiver_to_patient'
+        && existing().caregiverUid == request.auth.uid
+        && existing().consumed == false
+        && affectedKeys().hasOnly(['patientName', 'draftReminders', 'active', 'expiresAt', 'updatedAt'])
+        && data.code == inviteCode
+        && data.caregiverUid == existing().caregiverUid
+        && data.createdAt == existing().createdAt
+        && data.patientName is string && data.patientName.size() >= 1 && data.patientName.size() <= 100
+        && data.draftReminders is list && data.draftReminders.size() <= 20
+        && data.active is bool
+        && data.expiresAt is timestamp
+        && isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidPatientClaimCaregiverDraft(inviteCode) {
+      let data = incoming();
+      return existing().direction == 'caregiver_to_patient'
+        && existing().active == true
+        && existing().consumed == false
+        && existing().expiresAt > request.time
+        && existing().caregiverUid != request.auth.uid
+        && isNotRateLimited(request.auth.uid)
+        && affectedKeys().hasOnly(['active', 'consumed', 'claimedByPatientUid', 'claimedCircleId', 'updatedAt'])
+        && data.active == false
+        && data.consumed == true
+        && data.claimedByPatientUid == request.auth.uid
+        && data.claimedCircleId == request.auth.uid
+        && isRecentTimestamp(data.updatedAt);
     }
 
     match /circle_invites/{inviteCode} {
-      allow get: if isSignedIn() && isValidInviteCode(inviteCode);
-      allow list: if false;
+      // Exact code lookup (blocked if user is rate-limited)
+      allow get: if isSignedIn()
+        && isValidInviteCode(inviteCode)
+        && isNotRateLimited(request.auth.uid);
+      // Caregivers can list ONLY their own caregiver-first draft invites
+      allow list: if isSignedIn()
+        && resource != null
+        && resource.data.direction == 'caregiver_to_patient'
+        && resource.data.caregiverUid == request.auth.uid;
       allow create: if isSignedIn()
         && isValidInviteCode(inviteCode)
-        && isValidInviteCreate(inviteCode);
-      allow update: if isSignedIn()
-        && resource != null
-        && existing().patientUid == request.auth.uid
-        && isValidInviteUpdate(inviteCode);
-      allow delete: if isSignedIn()
-        && resource != null
-        && existing().patientUid == request.auth.uid;
+        && (isValidPatientInviteCreate(inviteCode) || isValidCaregiverDraftInviteCreate(inviteCode));
+      allow update: if isSignedIn() && resource != null && (
+        isValidPatientInviteUpdate(inviteCode)
+        || isValidCaregiverDraftOwnerUpdate(inviteCode)
+        || isValidPatientClaimCaregiverDraft(inviteCode)
+      );
+      allow delete: if isSignedIn() && resource != null && (
+        ('patientUid' in existing() && existing().patientUid == request.auth.uid)
+        || ('caregiverUid' in existing() && existing().caregiverUid == request.auth.uid)
+      );
     }
 
     // ─── /care_circles/{circleId} ────────────────────────────────────
@@ -205,32 +315,6 @@ service cloud.firestore {
         && isRecentTimestamp(incoming().updatedAt);
     }
 
-    function isCaregiverJoinCircle(circleId) {
-      let invitePath = /databases/$(database)/documents/circle_invites/$(existing().inviteCode);
-      return !(request.auth.uid in existing().memberUids)
-        && request.auth.uid != existing().patientUid
-        && exists(invitePath)
-        && get(invitePath).data.circleId == circleId
-        && get(invitePath).data.active == true
-        && affectedKeys().hasOnly(['memberUids', 'caregiverUids', 'caregiverNames', 'updatedAt'])
-        && incoming().memberUids is list
-        && incoming().memberUids.size() == existing().memberUids.size() + 1
-        && incoming().memberUids.size() <= 12
-        && incoming().memberUids.hasAll(existing().memberUids)
-        && request.auth.uid in incoming().memberUids
-        && incoming().caregiverUids is list
-        && incoming().caregiverUids.size() == existing().caregiverUids.size() + 1
-        && incoming().caregiverUids.size() <= 10
-        && incoming().caregiverUids.hasAll(existing().caregiverUids)
-        && request.auth.uid in incoming().caregiverUids
-        && incoming().caregiverNames is map
-        && incoming().caregiverNames.size() <= 10
-        && incoming().caregiverNames[request.auth.uid] is string
-        && incoming().caregiverNames[request.auth.uid].size() >= 1
-        && incoming().caregiverNames[request.auth.uid].size() <= 100
-        && isRecentTimestamp(incoming().updatedAt);
-    }
-
     function isCaregiverLeaveCircle(circleId) {
       return request.auth.uid in existing().caregiverUids
         && affectedKeys().hasOnly(['memberUids', 'caregiverUids', 'caregiverNames', 'updatedAt'])
@@ -251,18 +335,58 @@ service cloud.firestore {
     match /care_circles/{circleId} {
       allow get: if isOwner(circleId) || isExistingMember();
       allow list: if isExistingMember();
+      // Patient creates own circle (solo OR approving 1 caregiver-first draft)
       allow create: if isOwner(circleId)
         && isValidId(circleId)
         && isValidCirclePayload(circleId)
-        && incoming().memberUids.size() == 1
-        && incoming().caregiverUids.size() == 0;
+        && (
+          (incoming().memberUids.size() == 1 && incoming().caregiverUids.size() == 0)
+          || (incoming().memberUids.size() == 2 && incoming().caregiverUids.size() == 1)
+        );
+      // Consent-gated: caregivers CANNOT self-add to memberUids; only Patient approves them
       allow update: if isSignedIn() && resource != null && (
         isPatientCircleUpdate(circleId)
         || isCaregiverCircleSettingsUpdate(circleId)
-        || isCaregiverJoinCircle(circleId)
         || isCaregiverLeaveCircle(circleId)
       );
       allow delete: if isOwner(circleId);
+
+      // ─── /care_circles/{circleId}/join_requests/{requesterUid} ─────
+      function isValidJoinRequestCreate(cId, reqUid) {
+        let data = incoming();
+        let invitePath = /databases/$(database)/documents/circle_invites/$(data.inviteCode);
+        return data.keys().hasOnly([
+            'circleId', 'caregiverUid', 'caregiverName', 'caregiverEmail',
+            'inviteCode', 'status', 'createdAt', 'updatedAt'
+          ])
+          && data.circleId == cId
+          && data.caregiverUid == reqUid
+          && data.caregiverName is string && data.caregiverName.size() >= 1 && data.caregiverName.size() <= 100
+          && data.caregiverEmail is string && data.caregiverEmail.size() <= 160
+          && isValidInviteCode(data.inviteCode)
+          && exists(invitePath)
+          && get(invitePath).data.circleId == cId
+          && get(invitePath).data.active == true
+          && (!('expiresAt' in get(invitePath).data) || get(invitePath).data.expiresAt > request.time)
+          && data.status == 'PENDING'
+          && isRecentTimestamp(data.createdAt)
+          && isRecentTimestamp(data.updatedAt);
+      }
+
+      match /join_requests/{requesterUid} {
+        allow get: if isOwner(circleId) || isOwner(requesterUid);
+        allow list: if isOwner(circleId);
+        allow create: if isOwner(requesterUid)
+          && requesterUid != circleId
+          && isNotRateLimited(requesterUid)
+          && isValidJoinRequestCreate(circleId, requesterUid);
+        allow update: if isOwner(circleId)
+          && resource != null
+          && affectedKeys().hasOnly(['status', 'updatedAt'])
+          && incoming().status in ['APPROVED', 'DECLINED']
+          && isRecentTimestamp(incoming().updatedAt);
+        allow delete: if isOwner(circleId) || isOwner(requesterUid);
+      }
 
       // ─── /care_circles/{circleId}/sync/live ────────────────────────
       function isValidLiveSync(cId) {
@@ -282,7 +406,7 @@ service cloud.firestore {
           && data.doneTodayCount is int && data.doneTodayCount >= 0 && data.doneTodayCount <= 200
           && data.skippedTodayCount is int && data.skippedTodayCount >= 0 && data.skippedTodayCount <= 200
           && data.missedTodayCount is int && data.missedTodayCount >= 0 && data.missedTodayCount <= 200
-          && data.adherencePercent is int && data.adherencePercent >= 0 && data.adherencePercent <= 100
+          && data.adherencePercent is int && data.adherencePercent >= -1 && data.adherencePercent <= 100
           && data.remindersPaused is bool
           && data.nextReminderTitle is string && data.nextReminderTitle.size() <= 120
           && data.nextReminderTimeLabel is string && data.nextReminderTimeLabel.size() <= 40
@@ -363,8 +487,8 @@ service cloud.firestore {
       }
 
       match /reminders/{syncId} {
-        allow get: if isOwner(circleId) || isExistingMember();
-        allow list: if isExistingMember();
+        allow get: if isOwner(circleId) || (isExistingMember() && isCircleMemberViaParent(circleId));
+        allow list: if isExistingMember() && isCircleMemberViaParent(circleId);
         allow create: if isValidId(syncId)
           && isCircleMemberViaParent(circleId)
           && request.auth.uid in incoming().memberUids
@@ -401,8 +525,8 @@ service cloud.firestore {
       }
 
       match /logs/{logId} {
-        allow get: if isOwner(circleId) || isExistingMember();
-        allow list: if isExistingMember();
+        allow get: if isOwner(circleId) || (isExistingMember() && isCircleMemberViaParent(circleId));
+        allow list: if isExistingMember() && isCircleMemberViaParent(circleId);
         allow create: if isOwner(circleId) && isValidId(logId) && isValidLogCreate(circleId);
         allow update: if isOwnerMemberBackfill(circleId);
         allow delete: if isOwner(circleId);
@@ -436,6 +560,7 @@ service cloud.firestore {
       function isAlertAcknowledge() {
         return isSignedIn()
           && request.auth.uid in existing().memberUids
+          && isCircleMemberViaParent(circleId)
           && affectedKeys().hasOnly(['acknowledged', 'acknowledgedByUid', 'acknowledgedByName', 'acknowledgedAtMillis'])
           && incoming().acknowledged is bool
           && incoming().acknowledgedByUid == request.auth.uid
@@ -444,8 +569,8 @@ service cloud.firestore {
       }
 
       match /alerts/{alertId} {
-        allow get: if isOwner(circleId) || isExistingMember();
-        allow list: if isExistingMember();
+        allow get: if isOwner(circleId) || (isExistingMember() && isCircleMemberViaParent(circleId));
+        allow list: if isExistingMember() && isCircleMemberViaParent(circleId);
         allow create: if isOwner(circleId) && isValidId(alertId) && isValidAlertCreate(circleId);
         allow update: if resource != null && (isAlertAcknowledge() || isOwnerMemberBackfill(circleId));
         allow delete: if isOwner(circleId);
@@ -470,8 +595,8 @@ service cloud.firestore {
       }
 
       match /notes/{noteId} {
-        allow get: if isOwner(circleId) || isExistingMember();
-        allow list: if isExistingMember();
+        allow get: if isOwner(circleId) || (isExistingMember() && isCircleMemberViaParent(circleId));
+        allow list: if isExistingMember() && isCircleMemberViaParent(circleId);
         allow create: if isValidId(noteId)
           && isCircleMemberViaParent(circleId)
           && isValidNoteCreate(circleId);
@@ -482,7 +607,7 @@ service cloud.firestore {
           || isOwnerMemberBackfill(circleId)
         );
         allow delete: if isSignedIn()
-          && (isOwner(circleId) || (resource != null && existing().senderUid == request.auth.uid));
+          && (isOwner(circleId) || (resource != null && existing().senderUid == request.auth.uid && isCircleMemberViaParent(circleId)));
       }
     }
 

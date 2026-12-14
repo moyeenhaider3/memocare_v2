@@ -39,6 +39,14 @@ class ReminderRepository(
     val firestoreRepo: CareCircleFirestoreRepository by lazy { CareCircleFirestoreRepository(context) }
     val syncManager: CareCircleSyncManager by lazy { CareCircleSyncManager(context, reminderDao, firestoreRepo) }
 
+    private fun launchSyncSafely(block: suspend () -> Unit) {
+        bgScope.launch {
+            runCatching { block() }.onFailure {
+                Log.d(TAG, "Cloud sync deferred: ${it.message}")
+            }
+        }
+    }
+
     val activeReminders: Flow<List<Reminder>> = reminderDao.getActiveRemindersFlow()
     val allReminders: Flow<List<Reminder>> = reminderDao.getAllRemindersFlow()
     val allLogs: Flow<List<ConfirmationLog>> = reminderDao.getAllLogsFlow()
@@ -100,7 +108,7 @@ class ReminderRepository(
             editPrefs { remove("paused_for_date_ymd") }
             rescheduleAllActiveAlarms()
         }
-        bgScope.launch {
+        launchSyncSafely {
             syncManager.pushLiveSnapshot()
             syncPatientMealAndPauseToCircle(paused)
         }
@@ -181,7 +189,7 @@ class ReminderRepository(
         }
 
         // Refresh Care Circle cloud snapshot & heartbeat on daily check
-        bgScope.launch {
+        launchSyncSafely {
             syncManager.pushLiveSnapshot()
             firestoreRepo.updatePatientHeartbeat()
         }
@@ -218,7 +226,7 @@ class ReminderRepository(
         if (prepared.isActive && !prepared.scheduledTime.isNullOrBlank() && !isPausedForToday()) {
             AlarmHelper.scheduleReminderAlarm(context, prepared)
         }
-        bgScope.launch { syncManager.pushReminder(prepared) }
+        launchSyncSafely { syncManager.pushReminder(prepared) }
         return id
     }
 
@@ -239,7 +247,7 @@ class ReminderRepository(
         } else if (!calculated.isActive) {
             AlarmHelper.cancelReminderAlarm(context, calculated.id)
         }
-        bgScope.launch { syncManager.pushReminder(calculated) }
+        launchSyncSafely { syncManager.pushReminder(calculated) }
     }
 
     suspend fun toggleReminderActive(reminderId: Int, active: Boolean) {
@@ -256,7 +264,7 @@ class ReminderRepository(
         } else {
             AlarmHelper.cancelReminderAlarm(context, updated.id)
         }
-        bgScope.launch { syncManager.pushReminder(updated) }
+        launchSyncSafely { syncManager.pushReminder(updated) }
     }
 
     suspend fun deleteReminderSafely(reminderId: Int, deleteChildren: Boolean) {
@@ -288,12 +296,12 @@ class ReminderRepository(
                 if (promoted.isActive && !isPausedForToday()) {
                     AlarmHelper.scheduleReminderAlarm(context, promoted)
                 }
-                bgScope.launch { syncManager.pushReminder(promoted) }
+                launchSyncSafely { syncManager.pushReminder(promoted) }
             }
         }
         AlarmHelper.cancelReminderAlarm(context, reminderId)
         reminderDao.deleteReminderById(reminderId)
-        bgScope.launch {
+        launchSyncSafely {
             deletedSyncIds.forEach { syncManager.deleteReminder(it) }
         }
     }
@@ -425,7 +433,7 @@ class ReminderRepository(
 
         // Sync log, daily status, live snapshot, and (on SKIPPED/MISSED only) Caregiver Alert to Firestore
         val scheduledAtMillis = scheduledMillisForToday(reminder.scheduledTime) ?: now
-        bgScope.launch {
+        launchSyncSafely {
             syncManager.publishConfirmationAndAlert(
                 reminder = updatedReminder,
                 action = action,
@@ -477,9 +485,10 @@ class ReminderRepository(
         }
     }
 
-    /** Allows running a child step whose parent was skipped ("Run Anyway"). */
-    suspend fun overridePausedChild(reminderId: Int) {
+    /** Allows running a child step whose parent was skipped ("Run Anyway") after safety confirmation. */
+    suspend fun overridePausedChild(reminderId: Int, overrideReason: String = "User confirmed Run Anyway after skipped prerequisite") {
         val child = reminderDao.getReminderById(reminderId) ?: return
+        val now = System.currentTimeMillis()
         val cal = Calendar.getInstance().apply { add(Calendar.MINUTE, 1) }
         val soonTime = String.format(
             Locale.US, "%02d:%02d",
@@ -495,6 +504,9 @@ class ReminderRepository(
         reminderDao.updateReminder(restored)
         if (!isPausedForToday()) {
             AlarmHelper.scheduleReminderAlarm(context, restored, forceTodayIfFuture = true)
+        }
+        launchSyncSafely {
+            syncManager.pushReminder(restored)
         }
     }
 
@@ -683,231 +695,73 @@ class ReminderRepository(
     }
 
     /**
-     * Independently installs one Care Pack even if other reminders already exist.
-     * Skips duplicate reminder names and preserves multi-step parent->child links.
-     * Returns the number of new reminders added.
+     * Saves user-entered & prescription-confirmed routine template steps (zero hardcoded drug presets).
+     * Links consecutive steps where `isLinkedToPrevious == true`.
      */
-    suspend fun installCarePack(packId: String): Int {
-        val existingByName = reminderDao.getAllRemindersList()
-            .associateBy { it.name.trim().lowercase(Locale.ROOT) }
+    suspend fun installConfirmedTemplateSteps(
+        steps: List<com.example.ui.components.ConfirmedTemplateStep>
+    ): Int {
         var addedCount = 0
-
-        suspend fun ensureReminder(reminder: Reminder): Int {
-            val key = reminder.name.trim().lowercase(Locale.ROOT)
-            val existing = existingByName[key]
-            if (existing != null) return existing.id
-            val insertedId = insertReminder(reminder).toInt()
+        var lastInsertedId: Int? = null
+        for (step in steps) {
+            val cleanName = step.name.trim()
+            if (cleanName.isBlank()) continue
+            val linkedParentId = if (step.isLinkedToPrevious) lastInsertedId else null
+            val insertedId = insertReminder(
+                Reminder(
+                    name = cleanName,
+                    type = step.category.ifBlank { "Medical" },
+                    anchorEvent = if (linkedParentId != null) "None" else step.anchorEvent,
+                    anchorTime = step.anchorTime.ifBlank { "08:00" },
+                    direction = if (linkedParentId != null) "After" else step.direction,
+                    offsetMinutes = step.offsetMinutes.coerceIn(0, 1440),
+                    notes = step.notes.trim(),
+                    parentId = linkedParentId,
+                    isChainStart = linkedParentId == null,
+                    isActive = true
+                )
+            ).toInt()
+            lastInsertedId = insertedId
             addedCount++
-            return insertedId
         }
-
-        when (packId) {
-            PACK_DIABETIC -> {
-                ensureReminder(
-                    Reminder(
-                        name = "Morning Blood Sugar Check",
-                        type = "Medical",
-                        anchorEvent = "WakeUp",
-                        direction = "Fixed",
-                        offsetMinutes = 0,
-                        notes = "Check fasting glucose before breakfast.",
-                        isChainStart = true
-                    )
-                )
-                val metforminId = ensureReminder(
-                    Reminder(
-                        name = "Metformin 500mg",
-                        type = "Medical",
-                        anchorEvent = "Breakfast",
-                        direction = "Before",
-                        offsetMinutes = 15,
-                        notes = "Take 15 min before breakfast with water.",
-                        isChainStart = true
-                    )
-                )
-                ensureReminder(
-                    Reminder(
-                        name = "Insulin Dose",
-                        type = "Medical",
-                        anchorEvent = "None",
-                        direction = "After",
-                        offsetMinutes = 30,
-                        notes = "Take after completing Metformin & breakfast.",
-                        parentId = metforminId,
-                        isChainStart = false
-                    )
-                )
-                ensureReminder(
-                    Reminder(
-                        name = "Evening Glucose Check",
-                        type = "Medical",
-                        anchorEvent = "Dinner",
-                        direction = "Before",
-                        offsetMinutes = 10,
-                        notes = "Check blood sugar before dinner.",
-                        isChainStart = true
-                    )
-                )
-            }
-
-            PACK_BP -> {
-                ensureReminder(
-                    Reminder(
-                        name = "Morning BP Pill",
-                        type = "Medical",
-                        anchorEvent = "WakeUp",
-                        direction = "After",
-                        offsetMinutes = 10,
-                        notes = "Take with a full glass of water.",
-                        isChainStart = true
-                    )
-                )
-                val eveningBpId = ensureReminder(
-                    Reminder(
-                        name = "Evening BP Pill",
-                        type = "Medical",
-                        anchorEvent = "Dinner",
-                        direction = "After",
-                        offsetMinutes = 20,
-                        notes = "Take 20 min after dinner.",
-                        isChainStart = true
-                    )
-                )
-                ensureReminder(
-                    Reminder(
-                        name = "Blood Pressure Check",
-                        type = "Medical",
-                        anchorEvent = "None",
-                        direction = "After",
-                        offsetMinutes = 40,
-                        notes = "Sit calmly for 2 minutes, then record reading.",
-                        parentId = eveningBpId,
-                        isChainStart = false
-                    )
-                )
-            }
-
-            PACK_SCHOOL -> {
-                val wakeId = ensureReminder(
-                    Reminder(
-                        name = "Morning Wake Up",
-                        type = "Kids",
-                        anchorEvent = "WakeUp",
-                        direction = "Fixed",
-                        offsetMinutes = 0,
-                        notes = "Stretch and drink a glass of warm water.",
-                        isChainStart = true
-                    )
-                )
-                val brushId = ensureReminder(
-                    Reminder(
-                        name = "Brush Teeth",
-                        type = "Kids",
-                        anchorEvent = "None",
-                        direction = "After",
-                        offsetMinutes = 10,
-                        notes = "2 minutes thorough brushing.",
-                        parentId = wakeId,
-                        isChainStart = false
-                    )
-                )
-                val breakfastId = ensureReminder(
-                    Reminder(
-                        name = "Eat Breakfast",
-                        type = "Kids",
-                        anchorEvent = "None",
-                        direction = "After",
-                        offsetMinutes = 15,
-                        notes = "Healthy breakfast before school.",
-                        parentId = brushId,
-                        isChainStart = false
-                    )
-                )
-                ensureReminder(
-                    Reminder(
-                        name = "Multivitamin Drop",
-                        type = "Kids",
-                        anchorEvent = "None",
-                        direction = "After",
-                        offsetMinutes = 5,
-                        notes = "Take right after eating breakfast.",
-                        parentId = breakfastId,
-                        isChainStart = false
-                    )
-                )
-                ensureReminder(
-                    Reminder(
-                        name = "Leave for School Bus",
-                        type = "Kids",
-                        anchorEvent = "None",
-                        direction = "After",
-                        offsetMinutes = 25,
-                        notes = "Check school bag and water bottle.",
-                        parentId = breakfastId,
-                        isChainStart = false
-                    )
-                )
-            }
-
-            PACK_HYDRATION -> {
-                val slots = listOf(
-                    "08:30" to "Morning Glass of Water",
-                    "11:00" to "Mid-Morning Water",
-                    "14:30" to "Afternoon Water",
-                    "17:30" to "Evening Water"
-                )
-                slots.forEach { (time, title) ->
-                    ensureReminder(
-                        Reminder(
-                            name = title,
-                            type = "Hydration",
-                            anchorEvent = "None",
-                            anchorTime = time,
-                            direction = "Fixed",
-                            notes = "Drink one full glass of water.",
-                            isChainStart = true
-                        )
-                    )
-                }
-            }
-
-            SCENARIO_THYROID -> {
-                val thyroidId = ensureReminder(
-                    Reminder(
-                        name = "Thyroid Pill",
-                        type = "Medical",
-                        anchorEvent = "WakeUp",
-                        direction = "Fixed",
-                        offsetMinutes = 0,
-                        notes = "Take on an empty stomach with plain water.",
-                        isChainStart = true
-                    )
-                )
-                ensureReminder(
-                    Reminder(
-                        name = "Safe to Eat Breakfast",
-                        type = "Meal",
-                        anchorEvent = "None",
-                        direction = "After",
-                        offsetMinutes = 45,
-                        notes = "45 minutes have passed since Thyroid Pill.",
-                        parentId = thyroidId,
-                        isChainStart = false
-                    )
-                )
-            }
-        }
-
         recalculateAllScheduledTimes()
         return addedCount
     }
 
+    /**
+     * Imports patient-approved reminders drafted by a caregiver during Caregiver-first setup.
+     */
+    suspend fun importApprovedDraftReminders(
+        drafts: List<com.example.firebase.DraftReminderItem>,
+        caregiverName: String
+    ): Int {
+        var added = 0
+        for (draft in drafts) {
+            if (!draft.selectedForApproval || draft.title.trim().isBlank()) continue
+            insertReminder(
+                Reminder(
+                    name = draft.title.trim(),
+                    type = draft.category.ifBlank { "Medical" },
+                    anchorEvent = draft.anchorEvent.ifBlank { "None" },
+                    anchorTime = draft.anchorTime.ifBlank { "08:00" },
+                    direction = draft.direction.ifBlank { "Fixed" },
+                    offsetMinutes = draft.offsetMinutes.coerceIn(0, 1440),
+                    notes = draft.notes.trim(),
+                    repeatDays = draft.repeatDays.ifBlank { "1,2,3,4,5,6,7" },
+                    isChainStart = true,
+                    isActive = true,
+                    updatedByName = caregiverName,
+                    updatedByRole = "caregiver",
+                    scheduleUpdatedAt = System.currentTimeMillis()
+                )
+            )
+            added++
+        }
+        recalculateAllScheduledTimes()
+        return added
+    }
+
     companion object {
         private const val TAG = "ReminderRepository"
-        const val PACK_DIABETIC = "diabetic"
-        const val PACK_BP = "bp"
-        const val PACK_SCHOOL = "school"
-        const val PACK_HYDRATION = "hydration"
-        const val SCENARIO_THYROID = "thyroid_example"
     }
 }

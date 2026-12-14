@@ -3,7 +3,11 @@ package com.example.ui
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.analytics.MemoCareAnalytics
+import com.example.analytics.PairingDirection
 import com.example.firebase.*
+import com.example.ui.components.ConfirmedTemplateStep
+import com.example.util.NetworkMonitor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
@@ -12,7 +16,9 @@ import java.util.UUID
 
 data class CaregiverUiState(
     val isLoading: Boolean = true,
+    val isOnline: Boolean = true,
     val circles: List<CareCircle> = emptyList(),
+    val pendingDraftInvites: List<CircleInvite> = emptyList(),
     val selectedCircleId: String = "",
     val selectedCircle: CareCircle? = null,
     val liveSync: LiveSyncSnapshot? = null,
@@ -22,6 +28,7 @@ data class CaregiverUiState(
     val notes: List<FamilyNote> = emptyList(),
     val unreadAlertCount: Int = 0,
     val isActionBusy: Boolean = false,
+    val pendingApprovalMessage: String? = null,
     val errorMessage: String? = null,
     val statusBanner: String? = null
 )
@@ -35,8 +42,12 @@ class CaregiverViewModel(
 
     private val _selectedCircleId = MutableStateFlow("")
     private val _actionBusy = MutableStateFlow(false)
+    private val _pendingApprovalMessage = MutableStateFlow<String?>(null)
     private val _errorMessage = MutableStateFlow<String?>(null)
     private val _statusBanner = MutableStateFlow<String?>(null)
+
+    private val isOnlineFlow: StateFlow<Boolean> = NetworkMonitor.observeOnlineState(appContext)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), NetworkMonitor.isCurrentlyOnline(appContext))
 
     private val myCirclesFlow: StateFlow<List<CareCircle>> =
         firestoreRepo.observeMyCircles(uid)
@@ -45,6 +56,15 @@ class CaregiverViewModel(
                 val fsEx = FirestoreErrorHandler.extractFirestoreException(error)
                 if (error is CancellationException && fsEx == null) throw error
                 _errorMessage.value = FirestoreErrorHandler.handleFirestoreError(error, OperationType.LIST, "care_circles")
+                emit(emptyList())
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val pendingDraftInvitesFlow: StateFlow<List<CircleInvite>> =
+        firestoreRepo.observeMyCaregiverDraftInvites(uid)
+            .catch { error ->
+                val fsEx = FirestoreErrorHandler.extractFirestoreException(error)
+                if (error is CancellationException && fsEx == null) throw error
                 emit(emptyList())
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -59,12 +79,18 @@ class CaregiverViewModel(
 
     private val liveSyncFlow: Flow<LiveSyncSnapshot?> = resolvedCircleIdFlow.flatMapLatest { circleId ->
         if (circleId.isBlank()) flowOf(null)
-        else firestoreRepo.observeLiveSync(circleId).catch { error ->
-            val fsEx = FirestoreErrorHandler.extractFirestoreException(error)
-            if (error is CancellationException && fsEx == null) throw error
-            FirestoreErrorHandler.handleFirestoreError(error, OperationType.GET, "care_circles/$circleId/sync/live")
-            emit(null)
-        }
+        else firestoreRepo.observeLiveSync(circleId)
+            .onEach { snap ->
+                if (snap != null && snap.doneTodayCount > 0) {
+                    MemoCareAnalytics.trackFirstCompletionSeen(appContext, circleId)
+                }
+            }
+            .catch { error ->
+                val fsEx = FirestoreErrorHandler.extractFirestoreException(error)
+                if (error is CancellationException && fsEx == null) throw error
+                FirestoreErrorHandler.handleFirestoreError(error, OperationType.GET, "care_circles/$circleId/sync/live")
+                emit(null)
+            }
     }
 
     private val remindersFlow: Flow<List<SyncedReminder>> = resolvedCircleIdFlow.flatMapLatest { circleId ->
@@ -98,12 +124,18 @@ class CaregiverViewModel(
 
     private val logsFlow: Flow<List<SyncedLog>> = resolvedCircleIdFlow.flatMapLatest { circleId ->
         if (circleId.isBlank()) flowOf(emptyList())
-        else firestoreRepo.observeLogs(circleId, uid).catch { error ->
-            val fsEx = FirestoreErrorHandler.extractFirestoreException(error)
-            if (error is CancellationException && fsEx == null) throw error
-            FirestoreErrorHandler.handleFirestoreError(error, OperationType.LIST, "care_circles/$circleId/logs")
-            emit(emptyList())
-        }
+        else firestoreRepo.observeLogs(circleId, uid)
+            .onEach { list ->
+                if (list.any { it.action == "DONE" }) {
+                    MemoCareAnalytics.trackFirstCompletionSeen(appContext, circleId)
+                }
+            }
+            .catch { error ->
+                val fsEx = FirestoreErrorHandler.extractFirestoreException(error)
+                if (error is CancellationException && fsEx == null) throw error
+                FirestoreErrorHandler.handleFirestoreError(error, OperationType.LIST, "care_circles/$circleId/logs")
+                emit(emptyList())
+            }
     }
 
     private val notesFlow: Flow<List<FamilyNote>> = resolvedCircleIdFlow.flatMapLatest { circleId ->
@@ -135,27 +167,39 @@ class CaregiverViewModel(
         )
     }
 
+    private val metaFlow = combine(
+        isOnlineFlow,
+        pendingDraftInvitesFlow,
+        _actionBusy,
+        _pendingApprovalMessage,
+        _errorMessage
+    ) { online, drafts, busy, pendingMsg, error ->
+        MetaBundle(online, drafts, busy, pendingMsg, error)
+    }
+
+    private data class MetaBundle(
+        val online: Boolean,
+        val drafts: List<CircleInvite>,
+        val busy: Boolean,
+        val pendingMsg: String?,
+        val error: String?
+    )
+
     val uiState: StateFlow<CaregiverUiState> = combine(
         dataFlow,
         logsFlow,
         notesFlow,
-        _actionBusy,
-        _errorMessage,
+        metaFlow,
         _statusBanner
-    ) { values ->
-        val base = values[0] as CaregiverUiState
-        @Suppress("UNCHECKED_CAST")
-        val logs = values[1] as List<SyncedLog>
-        @Suppress("UNCHECKED_CAST")
-        val notes = values[2] as List<FamilyNote>
-        val busy = values[3] as Boolean
-        val error = values[4] as String?
-        val banner = values[5] as String?
+    ) { base, logs, notes, meta, banner ->
         base.copy(
+            isOnline = meta.online,
+            pendingDraftInvites = meta.drafts,
             logs = logs,
             notes = notes,
-            isActionBusy = busy,
-            errorMessage = error,
+            isActionBusy = meta.busy,
+            pendingApprovalMessage = meta.pendingMsg,
+            errorMessage = meta.error,
             statusBanner = banner
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), CaregiverUiState())
@@ -172,16 +216,54 @@ class CaregiverViewModel(
         _errorMessage.value = null
     }
 
+    fun createCaregiverDraftInvite(
+        patientName: String,
+        drafts: List<DraftReminderItem>,
+        onCreated: (CircleInvite) -> Unit
+    ) {
+        viewModelScope.launch {
+            _actionBusy.value = true
+            _errorMessage.value = null
+            val res = firestoreRepo.createCaregiverDraftInvite(
+                patientName = patientName,
+                draftReminders = drafts
+            )
+            _actionBusy.value = false
+            res.onSuccess { invite ->
+                _statusBanner.value = "Invite created for ${invite.patientName}. Share it over WhatsApp or SMS!"
+                onCreated(invite)
+            }.onFailure { err ->
+                _errorMessage.value = FirestoreErrorHandler.friendlyMessage(err)
+            }
+        }
+    }
+
+    /**
+     * Consent-gated 6-character fallback flow: submits a pending join request that the patient
+     * must explicitly approve on their device before any data is shared.
+     */
     fun joinCircleByCode(code: String, onSuccess: () -> Unit = {}) {
         viewModelScope.launch {
             _actionBusy.value = true
             _errorMessage.value = null
-            val res = firestoreRepo.joinCircleByCode(code)
+            _pendingApprovalMessage.value = null
+            val res = firestoreRepo.submitJoinRequestByCode(code)
             _actionBusy.value = false
-            res.onSuccess { circle ->
-                _selectedCircleId.value = circle.id
-                _statusBanner.value = "Connected to ${circle.patientName}'s Care Circle."
-                onSuccess()
+            res.onSuccess { outcome ->
+                when (outcome) {
+                    is JoinCodeOutcome.AlreadyMember -> {
+                        _selectedCircleId.value = outcome.circle.id
+                        _statusBanner.value = "Connected to ${outcome.circle.patientName}'s Care Circle."
+                        MemoCareAnalytics.trackPairingDone(appContext, PairingDirection.PATIENT_FIRST)
+                        onSuccess()
+                    }
+                    is JoinCodeOutcome.RequestPendingApproval -> {
+                        _pendingApprovalMessage.value =
+                            "Approval request sent to ${outcome.patientName}! Ask them to open MemoCare and tap Approve. Access starts as soon as they approve."
+                        _statusBanner.value = "Waiting for ${outcome.patientName} to approve your request."
+                        onSuccess()
+                    }
+                }
             }.onFailure { err ->
                 _errorMessage.value = FirestoreErrorHandler.friendlyMessage(err)
             }
@@ -321,7 +403,6 @@ class CaregiverViewModel(
         val circle = uiState.value.selectedCircle ?: return
         viewModelScope.launch {
             _actionBusy.value = true
-            // Soft-delete flag notifies Patient's sync manager to cancel exact alarm cleanly
             val res = firestoreRepo.updateReminderAsCaregiver(
                 circle.id,
                 reminder.copy(deleted = true, active = false)
@@ -335,7 +416,7 @@ class CaregiverViewModel(
         }
     }
 
-    fun installRemoteCarePack(packId: String) {
+    fun installRemoteConfirmedTemplate(steps: List<ConfirmedTemplateStep>, templateTitle: String) {
         val circle = uiState.value.selectedCircle ?: return
         val existingTitles = uiState.value.reminders.map { it.title.trim().lowercase() }.toSet()
         val caregiverName = firestoreRepo.currentDisplayName()
@@ -343,77 +424,54 @@ class CaregiverViewModel(
         viewModelScope.launch {
             _actionBusy.value = true
             var added = 0
+            var previousSyncId = ""
 
-            suspend fun addStep(
-                title: String,
-                category: String,
-                anchor: Boolean,
-                anchorEvent: String,
-                direction: String,
-                anchorTime: String = "08:00",
-                parentSyncId: String = "",
-                delayMinutes: Int = 0,
-                notes: String = ""
-            ): String {
-                if (title.trim().lowercase() in existingTitles) {
-                    return uiState.value.reminders.firstOrNull {
-                        it.title.trim().equals(title.trim(), ignoreCase = true)
+            for (step in steps) {
+                val cleanTitle = step.name.trim()
+                if (cleanTitle.isBlank()) continue
+                if (cleanTitle.lowercase() in existingTitles) {
+                    previousSyncId = uiState.value.reminders.firstOrNull {
+                        it.title.trim().equals(cleanTitle, ignoreCase = true)
                     }?.syncId.orEmpty()
+                    continue
                 }
+                val isChained = step.isLinkedToPrevious && previousSyncId.isNotBlank()
                 val syncId = "rem_${UUID.randomUUID().toString().replace("-", "").take(16)}"
                 val rem = SyncedReminder(
                     syncId = syncId,
                     circleId = circle.id,
                     memberUids = circle.memberUids,
-                    title = title,
-                    category = category,
-                    anchor = anchor,
+                    title = cleanTitle,
+                    category = step.category.ifBlank { "Medical" },
+                    anchor = !isChained,
                     active = true,
                     deleted = false,
-                    anchorType = CareCircleConstants.encodeAnchorType(anchorEvent, direction, "1,2,3,4,5,6,7"),
-                    anchorTime = anchorTime,
-                    parentSyncId = parentSyncId,
-                    delayMinutes = delayMinutes,
+                    anchorType = CareCircleConstants.encodeAnchorType(
+                        if (isChained) "None" else step.anchorEvent,
+                        if (isChained) "After" else step.direction,
+                        "1,2,3,4,5,6,7"
+                    ),
+                    anchorTime = step.anchorTime.ifBlank { "08:00" },
+                    parentSyncId = if (isChained) previousSyncId else "",
+                    delayMinutes = step.offsetMinutes.coerceIn(0, 1440),
                     escalationMinutes = 5,
-                    dosageOrNote = notes,
+                    dosageOrNote = step.notes.trim(),
                     scheduleUpdatedAt = System.currentTimeMillis(),
                     updatedByUid = uid,
                     updatedByName = caregiverName,
                     updatedByRole = CareCircleConstants.ROLE_CAREGIVER
                 )
-                firestoreRepo.createReminderAsCaregiver(circle.id, rem).onSuccess { added++ }
-                return syncId
-            }
-
-            when (packId) {
-                "diabetic" -> {
-                    addStep("Morning Blood Sugar Check", "Medical", true, "WakeUp", "Fixed", notes = "Check fasting glucose before breakfast.")
-                    val metId = addStep("Metformin 500mg", "Medical", true, "Breakfast", "Before", delayMinutes = 15, notes = "Take 15 min before breakfast with water.")
-                    addStep("Insulin Dose", "Medical", false, "None", "After", parentSyncId = metId, delayMinutes = 30, notes = "Take after Metformin & breakfast.")
-                    addStep("Evening Glucose Check", "Medical", true, "Dinner", "Before", delayMinutes = 10, notes = "Check blood sugar before dinner.")
-                }
-                "bp" -> {
-                    addStep("Morning BP Pill", "Medical", true, "WakeUp", "After", delayMinutes = 10, notes = "Take with a full glass of water.")
-                    val eveId = addStep("Evening BP Pill", "Medical", true, "Dinner", "After", delayMinutes = 20, notes = "Take 20 min after dinner.")
-                    addStep("Blood Pressure Check", "Medical", false, "None", "After", parentSyncId = eveId, delayMinutes = 40, notes = "Sit calmly 2 min, then record reading.")
-                }
-                "hydration" -> {
-                    listOf(
-                        "08:30" to "Morning Glass of Water",
-                        "11:00" to "Mid-Morning Water",
-                        "14:30" to "Afternoon Water",
-                        "17:30" to "Evening Water"
-                    ).forEach { (time, title) ->
-                        addStep(title, "Hydration", true, "None", "Fixed", anchorTime = time, notes = "Drink one full glass of water.")
-                    }
+                firestoreRepo.createReminderAsCaregiver(circle.id, rem).onSuccess {
+                    added++
+                    previousSyncId = syncId
                 }
             }
 
             _actionBusy.value = false
             _statusBanner.value = if (added > 0) {
-                "Added $added Care Pack reminders to ${circle.patientName}'s schedule."
+                "Added $added reminder${if (added == 1) "" else "s"} from $templateTitle to ${circle.patientName}'s schedule."
             } else {
-                "Those Care Pack reminders are already active for ${circle.patientName}."
+                "Those reminders are already active for ${circle.patientName}."
             }
         }
     }

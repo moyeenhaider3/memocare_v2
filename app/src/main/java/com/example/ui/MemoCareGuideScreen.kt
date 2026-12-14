@@ -1,7 +1,6 @@
 package com.example.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -10,17 +9,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import com.example.data.ReminderRepository
 import com.example.ui.components.CareCard
 import com.example.ui.components.CtaButtonContent
 import com.example.ui.components.CtaButtonDefaults
 import com.example.ui.components.CtaTextTier
+import com.example.ui.components.PrescriptionTemplateDialog
+import com.example.ui.components.RoutineTemplateDefinition
+import com.example.ui.components.SafeRoutineTemplates
 import com.example.ui.theme.LocalMemoCareColors
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -30,13 +31,14 @@ fun MemoCareGuideScreen(
     onBack: () -> Unit
 ) {
     val care = LocalMemoCareColors.current
+    var activeTemplate by remember { mutableStateOf<RoutineTemplateDefinition?>(null) }
     BackHandler(onBack = onBack)
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("Caregiver Guide", style = MaterialTheme.typography.titleLarge) },
+                title = { Text("Family Guide", style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
                     IconButton(
                         onClick = onBack,
@@ -79,7 +81,7 @@ fun MemoCareGuideScreen(
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                         Text(
-                            text = "MemoCare adapts to real life—meals, wake-up times, and follow-up medicine gaps—so older adults and caregivers stay calm and on track.",
+                            text = "MemoCare adapts to real life—meals, wake-up times, and follow-up timing gaps—while keeping every prescription detail entered and confirmed by you.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
@@ -94,64 +96,35 @@ fun MemoCareGuideScreen(
 
                 GuideConceptCard(
                     icon = Icons.Rounded.Link,
-                    title = "2. Step-by-Step Chains",
-                    body = "Link a follow-up reminder to start only after a previous task is marked Done. If someone skips a step, MemoCare pauses dependent steps safely—and lets them tap 'Run Anyway' if needed."
+                    title = "2. Safe Step-by-Step Chains",
+                    body = "Link a follow-up reminder to start only after a previous task is marked Done. If someone skips a step, MemoCare pauses dependent steps safely and requires confirmation before overriding."
                 )
 
                 GuideConceptCard(
                     icon = Icons.Rounded.Diversity1,
-                    title = "3. Live Family Care Circle",
-                    body = "Share your 6-character Care Circle code from Settings with a loved one. They sign in on their own Google account, choose Caregiver Mode, and enter the code to see live progress, receive skipped or missed dose alerts, and adjust routines remotely."
+                    title = "3. Consent-First Family Care Circle",
+                    body = "A caregiver can set up a starter plan and send a WhatsApp or SMS invite link. Nothing is shared until the patient signs in, reviews what is shared, and explicitly taps Approve."
                 )
 
                 Text(
-                    text = "Try a Real-World Example",
+                    text = "Start From a Blank Routine Template",
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.padding(top = 6.dp)
                 )
 
-                GuideExampleCard(
-                    title = "Thyroid Pill → Safe to Eat Breakfast",
-                    description = "Rings at Wake Up for the Thyroid Pill. Only after it's marked Done, MemoCare starts a 45-minute countdown before alerting 'Safe to Eat Breakfast'.",
-                    buttonLabel = "Add Thyroid Example",
-                    tag = "guide_add_thyroid",
-                    onAdd = {
-                        viewModel.installCarePack(
-                            ReminderRepository.SCENARIO_THYROID,
-                            "Thyroid Morning Chain"
-                        )
-                    }
-                )
-
-                GuideExampleCard(
-                    title = "Diabetic Meal & Insulin Routine",
-                    description = "Links Metformin 15 minutes before Breakfast, followed automatically by Insulin 30 minutes after Metformin is completed.",
-                    buttonLabel = "Add Diabetic Care Pack",
-                    tag = "guide_add_diabetic",
-                    onAdd = {
-                        viewModel.installCarePack(
-                            ReminderRepository.PACK_DIABETIC,
-                            "Diabetic Daily Care"
-                        )
-                    }
-                )
-
-                GuideExampleCard(
-                    title = "Evening Blood Pressure Check",
-                    description = "Reminds you 20 minutes after Dinner for the evening BP pill, then follows up 40 minutes later to record your blood pressure reading.",
-                    buttonLabel = "Add Blood Pressure Pack",
-                    tag = "guide_add_bp",
-                    onAdd = {
-                        viewModel.installCarePack(
-                            ReminderRepository.PACK_BP,
-                            "Blood Pressure Routine"
-                        )
-                    }
-                )
+                SafeRoutineTemplates.all.take(3).forEach { template ->
+                    GuideExampleCard(
+                        title = template.title,
+                        description = template.subtitle,
+                        buttonLabel = "Customize Template",
+                        tag = "guide_template_${template.id}",
+                        onAdd = { activeTemplate = template }
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(
-                    text = "Tip: Visit Settings → Alarm Reliability to make sure notifications, exact alarms, and battery settings are ready on this phone.",
+                    text = "Tip: Visit Settings → Alarm Reliability to verify notifications, exact alarms, and run a live test alert on this phone.",
                     style = MaterialTheme.typography.bodySmall,
                     color = care.subtleText,
                     modifier = Modifier.padding(horizontal = 4.dp)
@@ -159,6 +132,17 @@ fun MemoCareGuideScreen(
                 Spacer(modifier = Modifier.height(24.dp))
             }
         }
+    }
+
+    activeTemplate?.let { template ->
+        PrescriptionTemplateDialog(
+            template = template,
+            onDismiss = { activeTemplate = null },
+            onConfirmSave = { steps ->
+                viewModel.installConfirmedTemplate(steps, template.title)
+                activeTemplate = null
+            }
+        )
     }
 }
 
@@ -220,7 +204,7 @@ private fun GuideExampleCard(
             ) {
                 CtaButtonContent(
                     text = buttonLabel,
-                    leadingIcon = Icons.Rounded.Add,
+                    leadingIcon = Icons.Rounded.EditNote,
                     tier = CtaTextTier.PRIMARY
                 )
             }

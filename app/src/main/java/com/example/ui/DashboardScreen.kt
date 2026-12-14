@@ -22,8 +22,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.Reminder
+import com.example.firebase.JoinRequest
 import com.example.ui.components.AutoFitCtaText
 import com.example.ui.components.CareCard
 import com.example.ui.components.CtaButtonContent
@@ -33,8 +37,8 @@ import com.example.ui.components.SkipReasonDialog
 import com.example.ui.components.StatusPill
 import com.example.ui.components.categoryIcon
 import com.example.ui.components.categoryTint
-import com.example.ui.components.hasMissingCriticalPermissions
 import com.example.ui.theme.LocalMemoCareColors
+import com.example.util.AlarmReadinessChecker
 import com.example.util.TimeFormatters
 import com.example.util.TtsSpeaker
 import java.util.Calendar
@@ -50,14 +54,18 @@ fun TodayScreen(
     viewModel: CareViewModel,
     onOpenRoutines: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenGuidedPermissions: () -> Unit = onOpenSettings,
     onAddReminder: () -> Unit,
     onEditReminder: (Int) -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val allReminders by viewModel.allReminders.collectAsStateWithLifecycle()
     val prefs by viewModel.prefsState.collectAsStateWithLifecycle()
     val patientCircle by viewModel.patientCircle.collectAsStateWithLifecycle()
     val activeFamilyNotes by viewModel.activeFamilyNotes.collectAsStateWithLifecycle()
+    val pendingJoinRequests by viewModel.pendingJoinRequests.collectAsStateWithLifecycle()
+    val careCircleBusy by viewModel.careCircleBusy.collectAsStateWithLifecycle()
     val care = LocalMemoCareColors.current
 
     val ttsSpeaker = remember { TtsSpeaker(context) }
@@ -67,8 +75,18 @@ fun TodayScreen(
 
     var selectedFilter by remember { mutableStateOf(TodayFilter.ALL) }
     var mealsExpanded by remember { mutableStateOf(false) }
-    var dismissReliabilityNudge by remember { mutableStateOf(false) }
     var skipDialogTarget by remember { mutableStateOf<Reminder?>(null) }
+    var runAnywayCandidate by remember { mutableStateOf<ChainTreeNode?>(null) }
+
+    var permRefreshTick by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val obs = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) permRefreshTick++
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
+    val alarmReadiness = remember(permRefreshTick) { AlarmReadinessChecker.check(context) }
 
     val todayDow = remember { Calendar.getInstance().get(Calendar.DAY_OF_WEEK) }
     val activeToday = remember(allReminders, todayDow) {
@@ -130,7 +148,6 @@ fun TodayScreen(
         map.filterValues { it.isNotEmpty() }
     }
 
-    val showReliabilityNudge = !dismissReliabilityNudge && hasMissingCriticalPermissions(context)
     val careCircleConnected = patientCircle?.caregiverUids?.isNotEmpty() == true
 
     Box(
@@ -299,9 +316,75 @@ fun TodayScreen(
                 }
             }
 
-            // 3. Dismissible Alarm Reliability Nudge
-            if (showReliabilityNudge) {
-                item(key = "reliability_nudge") {
+            // 2.5 Pending Caregiver Approval Requests (Explicit Patient Consent)
+            if (pendingJoinRequests.isNotEmpty()) {
+                items(pendingJoinRequests, key = { "join_req_${it.caregiverUid}" }) { req ->
+                    PendingCaregiverConsentCard(
+                        request = req,
+                        busy = careCircleBusy,
+                        onApprove = { viewModel.approveJoinRequest(req) },
+                        onDecline = { viewModel.declineJoinRequest(req) }
+                    )
+                }
+            }
+
+            // 3. Persistent Non-Dismissible Alarm Reliability Warning when alarms may fail
+            if (alarmReadiness.hasCriticalRisk) {
+                item(key = "reliability_critical_warning") {
+                    CareCard(
+                        containerColor = care.skippedContainer,
+                        borderColor = care.skipped,
+                        modifier = Modifier.testTag("today_alarm_risk_banner")
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.WarningAmber,
+                                    contentDescription = "Alarms may not ring",
+                                    tint = care.skipped
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Alarms may not ring reliably",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = care.skipped
+                                    )
+                                    Text(
+                                        text = alarmReadiness.missingCriticalSummary,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                            Button(
+                                onClick = onOpenGuidedPermissions,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("fix_reliability_button"),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = CtaButtonDefaults.CompactPadding
+                            ) {
+                                CtaButtonContent(
+                                    text = "Fix Alarm Permissions & Test",
+                                    leadingIcon = Icons.Rounded.NotificationsActive,
+                                    tier = CtaTextTier.COMPACT
+                                )
+                            }
+                        }
+                    }
+                }
+            } else if (!alarmReadiness.testAlertPassed && activeToday.isNotEmpty()) {
+                item(key = "test_alert_prompt") {
                     CareCard(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant
                     ) {
@@ -313,38 +396,30 @@ fun TodayScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.NotificationsActive,
+                                imageVector = Icons.Rounded.VolumeUp,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Make sure alarms always ring",
+                                    text = "Verify your alarm sound",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "Enable notifications & exact alarms in Settings.",
+                                    text = "Run a quick 5-second test alert to be sure.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = care.subtleText
                                 )
                             }
-                            TextButton(
-                                onClick = onOpenSettings,
-                                modifier = Modifier.testTag("fix_reliability_button"),
-                                contentPadding = CtaButtonDefaults.TightPadding
+                            FilledTonalButton(
+                                onClick = onOpenGuidedPermissions,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("today_run_test_alert_button"),
+                                contentPadding = CtaButtonDefaults.CompactPadding
                             ) {
-                                AutoFitCtaText(text = "Fix", tier = CtaTextTier.COMPACT)
-                            }
-                            IconButton(
-                                onClick = { dismissReliabilityNudge = true },
-                                modifier = Modifier.testTag("dismiss_reliability_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Dismiss alert check",
-                                    tint = care.subtleText
-                                )
+                                AutoFitCtaText(text = "Test", tier = CtaTextTier.COMPACT)
                             }
                         }
                     }
@@ -443,7 +518,7 @@ fun TodayScreen(
                         onDone = { viewModel.markReminderAction(node.reminder.id, "DONE") },
                         onSnooze = { viewModel.markReminderAction(node.reminder.id, "SNOOZED") },
                         onSkip = { skipDialogTarget = node.reminder },
-                        onRunAnyway = { viewModel.overridePausedChild(node.reminder.id, node.reminder.name) },
+                        onRunAnyway = { runAnywayCandidate = node },
                         onEdit = { onEditReminder(node.reminder.id) }
                     )
                 }
@@ -462,6 +537,186 @@ fun TodayScreen(
             onDismiss = { skipDialogTarget = null }
         )
     }
+
+    runAnywayCandidate?.let { candidate ->
+        RunAnywaySafetyDialog(
+            reminderName = candidate.reminder.name,
+            skippedParentName = candidate.parentName ?: "the previous step",
+            onConfirmRunAnyway = {
+                viewModel.overridePausedChild(candidate.reminder.id, candidate.reminder.name)
+                runAnywayCandidate = null
+            },
+            onDismiss = { runAnywayCandidate = null }
+        )
+    }
+}
+
+@Composable
+private fun PendingCaregiverConsentCard(
+    request: JoinRequest,
+    busy: Boolean,
+    onApprove: () -> Unit,
+    onDecline: () -> Unit
+) {
+    val care = LocalMemoCareColors.current
+    CareCard(
+        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+        borderColor = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.testTag("pending_caregiver_card_${request.caregiverUid}")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.VerifiedUser,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "${request.caregiverName.ifBlank { "A family member" }} wants to join",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    if (request.caregiverEmail.isNotBlank()) {
+                        Text(
+                            text = request.caregiverEmail,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+            }
+
+            Text(
+                text = "If you approve, they can see whether today's reminders are Done, Skipped, or Missed, when your app last synced, and help adjust schedules. You can remove them anytime in Settings.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onDecline,
+                    enabled = !busy,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("decline_caregiver_${request.caregiverUid}"),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = CtaButtonDefaults.CompactPadding
+                ) {
+                    AutoFitCtaText(
+                        text = "Decline",
+                        tier = CtaTextTier.COMPACT,
+                        color = care.skipped
+                    )
+                }
+                Button(
+                    onClick = onApprove,
+                    enabled = !busy,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("approve_caregiver_${request.caregiverUid}"),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = CtaButtonDefaults.CompactPadding
+                ) {
+                    CtaButtonContent(
+                        text = "Approve",
+                        leadingIcon = Icons.Rounded.Check,
+                        tier = CtaTextTier.COMPACT
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RunAnywaySafetyDialog(
+    reminderName: String,
+    skippedParentName: String,
+    onConfirmRunAnyway: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val care = LocalMemoCareColors.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        icon = {
+            Icon(
+                imageVector = Icons.Rounded.WarningAmber,
+                contentDescription = "Safety warning",
+                tint = care.skipped,
+                modifier = Modifier.size(32.dp)
+            )
+        },
+        title = {
+            Text(
+                text = "Safety Check Before Running",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "\"$reminderName\" was automatically paused because \"$skippedParentName\" was skipped or missed today.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = care.warningContainer
+                ) {
+                    Text(
+                        text = "Taking a linked medication out of order or without the previous step (such as a meal or prior dose) can be unsafe. Please check your prescription label or consult your doctor or pharmacist before running anyway.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = care.onWarningContainer,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirmRunAnyway,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = care.skipped,
+                    contentColor = MaterialTheme.colorScheme.onError
+                ),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("run_anyway_confirm_button"),
+                contentPadding = CtaButtonDefaults.CompactPadding
+            ) {
+                AutoFitCtaText(text = "I Understand — Run Anyway", tier = CtaTextTier.COMPACT)
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("run_anyway_cancel_button"),
+                contentPadding = CtaButtonDefaults.CompactPadding
+            ) {
+                AutoFitCtaText(text = "Keep Paused", tier = CtaTextTier.COMPACT)
+            }
+        }
+    )
 }
 
 @Composable
@@ -697,38 +952,38 @@ private fun EmptyTodayCard(
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "Add your first medication or pick a ready-made Care Pack for Diabetes, Blood Pressure, School Morning, or Hydration.",
+                text = "Add your first reminder from your prescription, or fill a blank Routine Template with your own medicine names and timings.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = care.subtleText
             )
             Spacer(modifier = Modifier.height(4.dp))
             Button(
-                onClick = onExplorePacks,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 52.dp)
-                    .testTag("empty_explore_packs_button"),
-                shape = RoundedCornerShape(14.dp),
-                contentPadding = CtaButtonDefaults.StandardPadding
-            ) {
-                CtaButtonContent(
-                    text = "Explore Care Packs",
-                    leadingIcon = Icons.Rounded.AutoAwesome,
-                    tier = CtaTextTier.PRIMARY
-                )
-            }
-            OutlinedButton(
                 onClick = onAddReminder,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 50.dp)
+                    .heightIn(min = 52.dp)
                     .testTag("empty_add_reminder_button"),
                 shape = RoundedCornerShape(14.dp),
                 contentPadding = CtaButtonDefaults.StandardPadding
             ) {
                 CtaButtonContent(
-                    text = "Create Custom Reminder",
+                    text = "Add First Reminder",
                     leadingIcon = Icons.Rounded.Add,
+                    tier = CtaTextTier.PRIMARY
+                )
+            }
+            OutlinedButton(
+                onClick = onExplorePacks,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 50.dp)
+                    .testTag("empty_explore_packs_button"),
+                shape = RoundedCornerShape(14.dp),
+                contentPadding = CtaButtonDefaults.StandardPadding
+            ) {
+                CtaButtonContent(
+                    text = "Browse Routine Templates",
+                    leadingIcon = Icons.Rounded.EditNote,
                     tier = CtaTextTier.PRIMARY
                 )
             }

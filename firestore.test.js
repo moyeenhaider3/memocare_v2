@@ -218,21 +218,25 @@ test("User profile: owner create/update works; cross-user, list, ghost fields, f
   await assertFails(patientDb.collection("users").get());
 });
 
-// ─── 2. Invite Codes & Atomic Caregiver Join ────────────────────────
-test("Circle invites: lookup by exact code succeeds, listing fails; caregiver atomic join verified", async () => {
+// ─── 2. Consent-Gated Invite Codes & Patient Approval ───────────────
+test("Circle invites: lookup works, auto-join blocked; caregiver requests join and patient approves", async () => {
   const patientDb = testEnv.authenticatedContext(PATIENT_UID).firestore();
   const caregiverDb = testEnv.authenticatedContext(CAREGIVER_UID).firestore();
   const strangerDb = testEnv.authenticatedContext(STRANGER_UID).firestore();
   const ts = pastDate(10000);
+  const exp72h = futureDate(72 * 60 * 60 * 1000);
 
-  // Patient creates invite & circle
+  // Patient creates expiring invite & circle
   await assertSucceeds(
     patientDb.collection("circle_invites").doc(INVITE_CODE).set({
       code: INVITE_CODE,
       circleId: PATIENT_UID,
       patientUid: PATIENT_UID,
       patientName: "Alice",
+      direction: "patient_to_caregiver",
       active: true,
+      consumed: false,
+      expiresAt: exp72h,
       createdAt: ts,
     })
   );
@@ -240,16 +244,57 @@ test("Circle invites: lookup by exact code succeeds, listing fails; caregiver at
     patientDb.collection("care_circles").doc(PATIENT_UID).set(baseCirclePayload())
   );
 
-  // Caregiver can get specific invite code, cannot list invites
+  // Caregiver can get specific invite code, cannot list patient invites
   await assertSucceeds(caregiverDb.collection("circle_invites").doc(INVITE_CODE).get());
   await assertFails(caregiverDb.collection("circle_invites").get());
 
-  // Caregiver cannot read circle before joining
+  // Caregiver cannot read circle or self-add directly without patient approval
   await assertFails(caregiverDb.collection("care_circles").doc(PATIENT_UID).get());
-
-  // Caregiver joins atomically using verified invite
-  await assertSucceeds(
+  await assertFails(
     caregiverDb.collection("care_circles").doc(PATIENT_UID).update({
+      memberUids: [PATIENT_UID, CAREGIVER_UID],
+      caregiverUids: [CAREGIVER_UID],
+      caregiverNames: { [CAREGIVER_UID]: "Bob" },
+      updatedAt: pastDate(1000),
+    })
+  );
+
+  // Caregiver submits a PENDING join request using the valid invite code
+  const joinReqRef = (db) =>
+    db
+      .collection("care_circles")
+      .doc(PATIENT_UID)
+      .collection("join_requests")
+      .doc(CAREGIVER_UID);
+
+  await assertSucceeds(
+    joinReqRef(caregiverDb).set({
+      circleId: PATIENT_UID,
+      caregiverUid: CAREGIVER_UID,
+      caregiverName: "Bob",
+      caregiverEmail: "bob@example.com",
+      inviteCode: INVITE_CODE,
+      status: "PENDING",
+      createdAt: pastDate(2000),
+      updatedAt: pastDate(2000),
+    })
+  );
+
+  // Stranger cannot read or approve Bob's join request
+  await assertFails(joinReqRef(strangerDb).get());
+  await assertFails(
+    joinReqRef(strangerDb).update({ status: "APPROVED", updatedAt: pastDate(1000) })
+  );
+
+  // Patient lists pending join requests, approves Bob, and adds Bob to care_circles
+  await assertSucceeds(
+    patientDb.collection("care_circles").doc(PATIENT_UID).collection("join_requests").get()
+  );
+  await assertSucceeds(
+    joinReqRef(patientDb).update({ status: "APPROVED", updatedAt: pastDate(1000) })
+  );
+  await assertSucceeds(
+    patientDb.collection("care_circles").doc(PATIENT_UID).update({
       memberUids: [PATIENT_UID, CAREGIVER_UID],
       caregiverUids: [CAREGIVER_UID],
       caregiverNames: { [CAREGIVER_UID]: "Bob" },
@@ -269,18 +314,7 @@ test("Circle invites: lookup by exact code succeeds, listing fails; caregiver at
   // Unfiltered circle list denied
   await assertFails(caregiverDb.collection("care_circles").get());
 
-  // Stranger cannot inject another uid or tamper with patientName on join
-  await assertFails(
-    strangerDb.collection("care_circles").doc(PATIENT_UID).update({
-      patientName: "Hacked",
-      memberUids: [PATIENT_UID, CAREGIVER_UID, STRANGER_UID],
-      caregiverUids: [CAREGIVER_UID, STRANGER_UID],
-      caregiverNames: { [CAREGIVER_UID]: "Bob", [STRANGER_UID]: "Eve" },
-      updatedAt: pastDate(500),
-    })
-  );
-
-  // Deactivated invite blocks new joins
+  // Deactivated invite blocks new join requests
   await assertSucceeds(
     patientDb.collection("circle_invites").doc(INVITE_CODE).update({
       active: false,
@@ -288,11 +322,313 @@ test("Circle invites: lookup by exact code succeeds, listing fails; caregiver at
     })
   );
   await assertFails(
-    strangerDb.collection("care_circles").doc(PATIENT_UID).update({
-      memberUids: [PATIENT_UID, CAREGIVER_UID, STRANGER_UID],
-      caregiverUids: [CAREGIVER_UID, STRANGER_UID],
-      caregiverNames: { [CAREGIVER_UID]: "Bob", [STRANGER_UID]: "Eve" },
+    strangerDb
+      .collection("care_circles")
+      .doc(PATIENT_UID)
+      .collection("join_requests")
+      .doc(STRANGER_UID)
+      .set({
+        circleId: PATIENT_UID,
+        caregiverUid: STRANGER_UID,
+        caregiverName: "Eve",
+        caregiverEmail: "eve@example.com",
+        inviteCode: INVITE_CODE,
+        status: "PENDING",
+        createdAt: pastDate(500),
+        updatedAt: pastDate(500),
+      })
+  );
+});
+
+// ─── 2B. Caregiver-First Setup, Expiry, Rate Limits & FCM Tokens ────
+test("Caregiver-first draft invite: create, single-use patient claim, expiry & rate-limit enforcement", async () => {
+  const caregiverDb = testEnv.authenticatedContext(CAREGIVER_UID).firestore();
+  const patientDb = testEnv.authenticatedContext(PATIENT_UID).firestore();
+  const strangerDb = testEnv.authenticatedContext(STRANGER_UID).firestore();
+  const DRAFT_CODE = "CG7R4N";
+  const EXPIRED_CODE = "EX9P2K";
+  const ts = pastDate(10000);
+
+  // Caregiver creates a caregiver-first draft invite (expires in 72h)
+  await assertSucceeds(
+    caregiverDb.collection("circle_invites").doc(DRAFT_CODE).set({
+      code: DRAFT_CODE,
+      direction: "caregiver_to_patient",
+      caregiverUid: CAREGIVER_UID,
+      caregiverName: "Bob",
+      patientName: "Alice",
+      draftReminders: [
+        { title: "Morning Item", category: "Medical", anchorEvent: "Breakfast", anchorTime: "08:00" },
+      ],
+      active: true,
+      consumed: false,
+      claimedByPatientUid: "",
+      claimedCircleId: "",
+      expiresAt: futureDate(72 * 60 * 60 * 1000),
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Caregiver can list ONLY their own caregiver_to_patient invites
+  await assertSucceeds(
+    caregiverDb
+      .collection("circle_invites")
+      .where("direction", "==", "caregiver_to_patient")
+      .where("caregiverUid", "==", CAREGIVER_UID)
+      .get()
+  );
+  await assertFails(
+    strangerDb
+      .collection("circle_invites")
+      .where("direction", "==", "caregiver_to_patient")
+      .where("caregiverUid", "==", CAREGIVER_UID)
+      .get()
+  );
+
+  // Rate-limited user cannot look up invite codes
+  await assertSucceeds(
+    strangerDb.collection("invite_rate_limits").doc(STRANGER_UID).set({
+      uid: STRANGER_UID,
+      failedCount: 5,
+      windowStartedAt: pastDate(5000),
+      lockedUntil: futureDate(15 * 60 * 1000),
+      updatedAt: pastDate(1000),
+    })
+  );
+  await assertFails(strangerDb.collection("circle_invites").doc(DRAFT_CODE).get());
+
+  // Patient looks up and claims the draft invite once, then creates approved circle
+  await assertSucceeds(patientDb.collection("circle_invites").doc(DRAFT_CODE).get());
+  await assertSucceeds(
+    patientDb.collection("circle_invites").doc(DRAFT_CODE).update({
+      active: false,
+      consumed: true,
+      claimedByPatientUid: PATIENT_UID,
+      claimedCircleId: PATIENT_UID,
+      updatedAt: pastDate(1000),
+    })
+  );
+  await assertSucceeds(
+    patientDb.collection("care_circles").doc(PATIENT_UID).set(
+      baseCirclePayload({
+        memberUids: [PATIENT_UID, CAREGIVER_UID],
+        caregiverUids: [CAREGIVER_UID],
+        caregiverNames: { [CAREGIVER_UID]: "Bob" },
+      })
+    )
+  );
+
+  // Second claim on an already-consumed invite fails
+  await assertFails(
+    patientDb.collection("circle_invites").doc(DRAFT_CODE).update({
+      active: false,
+      consumed: true,
+      claimedByPatientUid: PATIENT_UID,
+      claimedCircleId: PATIENT_UID,
       updatedAt: pastDate(500),
+    })
+  );
+
+  // Expired invite cannot be claimed
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("circle_invites").doc(EXPIRED_CODE).set({
+      code: EXPIRED_CODE,
+      direction: "caregiver_to_patient",
+      caregiverUid: CAREGIVER_UID,
+      caregiverName: "Bob",
+      patientName: "Alice",
+      draftReminders: [],
+      active: true,
+      consumed: false,
+      claimedByPatientUid: "",
+      claimedCircleId: "",
+      expiresAt: pastDate(60 * 1000),
+      createdAt: pastDate(120 * 1000),
+      updatedAt: pastDate(120 * 1000),
+    });
+  });
+  await assertFails(
+    patientDb.collection("circle_invites").doc(EXPIRED_CODE).update({
+      active: false,
+      consumed: true,
+      claimedByPatientUid: PATIENT_UID,
+      claimedCircleId: PATIENT_UID,
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // FCM tokens are strictly owner-only
+  await assertSucceeds(
+    caregiverDb
+      .collection("users")
+      .doc(CAREGIVER_UID)
+      .collection("fcm_tokens")
+      .doc("tok_abc123")
+      .set({
+        token: "fcm_valid_device_token_1234567890",
+        platform: "android",
+        updatedAt: pastDate(1000),
+      })
+  );
+  await assertFails(
+    strangerDb
+      .collection("users")
+      .doc(CAREGIVER_UID)
+      .collection("fcm_tokens")
+      .doc("tok_abc123")
+      .get()
+  );
+});
+
+// ─── 2C. Revoked Caregiver Access Immediate Enforcement ─────────────
+test("Revoked caregiver immediately loses read and write access to circle, live sync, reminders, logs, alerts, and notes", async () => {
+  await seedCircleAndInvite(true);
+  const patientDb = testEnv.authenticatedContext(PATIENT_UID).firestore();
+  const caregiverDb = testEnv.authenticatedContext(CAREGIVER_UID).firestore();
+  const members = [PATIENT_UID, CAREGIVER_UID];
+  const ts = pastDate(5000);
+
+  // Seed live sync, reminder, log, alert, and note while caregiver is an active member
+  await assertSucceeds(
+    patientDb.collection("care_circles").doc(PATIENT_UID).collection("sync").doc("live").set({
+      circleId: PATIENT_UID,
+      patientUid: PATIENT_UID,
+      patientName: "Alice",
+      todayDateYmd: "2026-12-14",
+      totalActiveCount: 1,
+      doneTodayCount: 0,
+      skippedTodayCount: 0,
+      missedTodayCount: 0,
+      adherencePercent: 0,
+      remindersPaused: false,
+      nextReminderTitle: "Morning Step",
+      nextReminderTimeLabel: "08:00",
+      summaryItems: [],
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    patientDb.collection("care_circles").doc(PATIENT_UID).collection("reminders").doc("rem_rev").set(
+      baseReminderPayload("rem_rev", members)
+    )
+  );
+  await assertSucceeds(
+    patientDb.collection("care_circles").doc(PATIENT_UID).collection("logs").doc("log_rev").set({
+      circleId: PATIENT_UID,
+      memberUids: members,
+      reminderSyncId: "rem_rev",
+      reminderTitle: "Morning Step",
+      category: "MEDICATION",
+      action: "DONE",
+      skipReason: "",
+      actionedAtMillis: Date.now() - 4000,
+      scheduledAtMillis: Date.now() - 5000,
+      createdAt: ts,
+    })
+  );
+  await assertSucceeds(
+    patientDb.collection("care_circles").doc(PATIENT_UID).collection("alerts").doc("alert_rev").set({
+      circleId: PATIENT_UID,
+      memberUids: members,
+      reminderSyncId: "rem_rev",
+      reminderTitle: "Morning Step",
+      category: "MEDICATION",
+      alertType: "SKIPPED",
+      skipReason: "",
+      patientName: "Alice",
+      acknowledged: false,
+      acknowledgedByUid: "",
+      acknowledgedByName: "",
+      acknowledgedAtMillis: 0,
+      occurredAtMillis: Date.now() - 3000,
+      createdAt: ts,
+    })
+  );
+  await assertSucceeds(
+    caregiverDb.collection("care_circles").doc(PATIENT_UID).collection("notes").doc("note_rev").set({
+      circleId: PATIENT_UID,
+      memberUids: members,
+      senderUid: CAREGIVER_UID,
+      senderName: "Bob",
+      message: "Checking in!",
+      dismissed: false,
+      sentAtMillis: Date.now() - 2000,
+      createdAt: ts,
+    })
+  );
+
+  // Sanity check: caregiver can read before revocation
+  await assertSucceeds(
+    caregiverDb.collection("care_circles").doc(PATIENT_UID).collection("sync").doc("live").get()
+  );
+  await assertSucceeds(
+    caregiverDb.collection("care_circles").doc(PATIENT_UID).collection("reminders").doc("rem_rev").get()
+  );
+
+  // Patient revokes caregiver access on the parent circle document
+  await assertSucceeds(
+    patientDb.collection("care_circles").doc(PATIENT_UID).update({
+      memberUids: [PATIENT_UID],
+      caregiverUids: [],
+      caregiverNames: {},
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // IMMEDIATELY denied across every collection even before historical memberUids backfill completes
+  await assertFails(caregiverDb.collection("care_circles").doc(PATIENT_UID).get());
+  await assertFails(
+    caregiverDb.collection("care_circles").doc(PATIENT_UID).collection("sync").doc("live").get()
+  );
+  await assertFails(
+    caregiverDb.collection("care_circles").doc(PATIENT_UID).collection("reminders").doc("rem_rev").get()
+  );
+  await assertFails(
+    caregiverDb
+      .collection("care_circles")
+      .doc(PATIENT_UID)
+      .collection("reminders")
+      .where("memberUids", "array-contains", CAREGIVER_UID)
+      .get()
+  );
+  await assertFails(
+    caregiverDb.collection("care_circles").doc(PATIENT_UID).collection("reminders").doc("rem_rev").update({
+      title: "Unauthorized Edit",
+      scheduleUpdatedAt: Date.now() - 100,
+      updatedByUid: CAREGIVER_UID,
+      updatedByName: "Bob",
+      updatedByRole: "caregiver",
+      updatedAt: pastDate(200),
+    })
+  );
+  await assertFails(
+    caregiverDb.collection("care_circles").doc(PATIENT_UID).collection("logs").doc("log_rev").get()
+  );
+  await assertFails(
+    caregiverDb.collection("care_circles").doc(PATIENT_UID).collection("alerts").doc("alert_rev").get()
+  );
+  await assertFails(
+    caregiverDb.collection("care_circles").doc(PATIENT_UID).collection("alerts").doc("alert_rev").update({
+      acknowledged: true,
+      acknowledgedByUid: CAREGIVER_UID,
+      acknowledgedByName: "Bob",
+      acknowledgedAtMillis: Date.now() - 100,
+    })
+  );
+  await assertFails(
+    caregiverDb.collection("care_circles").doc(PATIENT_UID).collection("notes").doc("note_rev").get()
+  );
+  await assertFails(
+    caregiverDb.collection("care_circles").doc(PATIENT_UID).collection("notes").doc("note_rev_new").set({
+      circleId: PATIENT_UID,
+      memberUids: members,
+      senderUid: CAREGIVER_UID,
+      senderName: "Bob",
+      message: "Should be blocked",
+      dismissed: false,
+      sentAtMillis: Date.now() - 100,
+      createdAt: pastDate(200),
     })
   );
 });
@@ -361,12 +697,9 @@ test("Reminders: patient & caregiver CRUD, schedule-only caregiver edits, member
   await assertFails(
     remCol(strangerDb).where("memberUids", "array-contains", PATIENT_UID).get()
   );
-  const strangerOwnSnap = await assertSucceeds(
+  await assertFails(
     remCol(strangerDb).where("memberUids", "array-contains", STRANGER_UID).get()
   );
-  if (!strangerOwnSnap.empty) {
-    throw new Error("Stranger unexpectedly received reminders");
-  }
 
   // Caregiver edits schedule fields remotely (stamped with updatedByName)
   await assertSucceeds(

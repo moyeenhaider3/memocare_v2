@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
+import com.example.analytics.MemoCareAnalytics
 import com.example.data.AppDatabase
 import com.example.data.ReminderRepository
 import com.example.ui.components.AutoFitCtaText
@@ -53,6 +54,7 @@ import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.theme.WarmAmberBg
 import com.example.ui.theme.WarmCharcoal
 import com.example.ui.theme.WarmMutedInk
+import com.example.util.AlarmReadinessChecker
 import com.example.util.TimeFormatters
 import com.example.util.TtsSpeaker
 import com.google.firebase.Firebase
@@ -66,6 +68,10 @@ import java.util.Calendar
 import java.util.concurrent.atomic.AtomicBoolean
 
 class AlertActivity : ComponentActivity() {
+    companion object {
+        const val EXTRA_IS_TEST_ALERT = "IS_TEST_ALERT"
+    }
+
     private var mediaPlayer: MediaPlayer? = null
     private var vibrator: Vibrator? = null
     private var ttsSpeaker: TtsSpeaker? = null
@@ -114,10 +120,13 @@ class AlertActivity : ComponentActivity() {
     }
 
     private fun handleAlertIntent(intent: Intent) {
-        val isPreview = intent.getBooleanExtra("PREVIEW_MODE", false)
+        val isTestAlert = intent.getBooleanExtra(EXTRA_IS_TEST_ALERT, false)
+        val isPreview = intent.getBooleanExtra("PREVIEW_MODE", false) || isTestAlert
         val reminderId = intent.getIntExtra("REMINDER_ID", -1)
-        val reminderName = intent.getStringExtra("REMINDER_NAME") ?: "Medication Reminder"
-        val reminderNotes = intent.getStringExtra("REMINDER_NOTES") ?: ""
+        val reminderName = intent.getStringExtra("REMINDER_NAME")
+            ?: if (isTestAlert) "Test Reminder Alert" else "Medication Reminder"
+        val reminderNotes = intent.getStringExtra("REMINDER_NOTES")
+            ?: if (isTestAlert) "If you can see and hear this clearly, your alarms are ready." else ""
         val reminderType = intent.getStringExtra("REMINDER_TYPE") ?: "Medical"
 
         if (!isPreview && reminderId == -1) {
@@ -149,8 +158,8 @@ class AlertActivity : ComponentActivity() {
                 nextStepPreview = children.firstOrNull { it.isActive }?.let { child ->
                     "${child.name} (${child.offsetMinutes}m after)"
                 }
-            } else {
-                nextStepPreview = "Insulin Dose (30m after)"
+            } else if (!isTestAlert) {
+                nextStepPreview = "Follow-Up Step (30m after)"
             }
 
             val themeMode = repository.getThemeMode()
@@ -163,7 +172,11 @@ class AlertActivity : ComponentActivity() {
 
             startAlarmRingAndVibrate()
 
-            val spokenScript = buildSpokenMessage(reminderName, reminderNotes)
+            val spokenScript = if (isTestAlert) {
+                "MemoCare test alert. If you can hear this voice clearly, your reminders are ready."
+            } else {
+                buildSpokenMessage(reminderName, reminderNotes)
+            }
             if (ttsEnabled) {
                 ttsSpeaker?.speak(spokenScript, slowAndClear = ttsSlow)
             }
@@ -189,6 +202,7 @@ class AlertActivity : ComponentActivity() {
 
                     AlertTakeoverScreen(
                         isPreview = isPreview,
+                        isTestAlert = isTestAlert,
                         reminderName = reminderName,
                         reminderNotes = reminderNotes,
                         reminderType = reminderType,
@@ -203,6 +217,14 @@ class AlertActivity : ComponentActivity() {
                             ttsSpeaker?.speak(spokenScript, slowAndClear = ttsSlow)
                         },
                         onDone = {
+                            if (isTestAlert) {
+                                AlarmReadinessChecker.markTestAlertPassed(applicationContext)
+                                val readiness = AlarmReadinessChecker.check(applicationContext)
+                                MemoCareAnalytics.trackTestAlertPassed(
+                                    context = applicationContext,
+                                    permissionsComplete = readiness.allRecommendedReady
+                                )
+                            }
                             commitAction(isPreview, reminderId, "DONE", "")
                         },
                         onSnooze = {
@@ -376,6 +398,7 @@ class AlertActivity : ComponentActivity() {
 @Composable
 private fun AlertTakeoverScreen(
     isPreview: Boolean,
+    isTestAlert: Boolean,
     reminderName: String,
     reminderNotes: String,
     reminderType: String,
@@ -418,7 +441,11 @@ private fun AlertTakeoverScreen(
                     color = Color.White.copy(alpha = 0.14f)
                 ) {
                     Text(
-                        text = if (isPreview) "PREVIEW • $currentTimeText" else currentTimeText,
+                        text = when {
+                            isTestAlert -> "TEST ALERT • $currentTimeText"
+                            isPreview -> "PREVIEW • $currentTimeText"
+                            else -> currentTimeText
+                        },
                         style = MaterialTheme.typography.labelLarge,
                         color = Color.White,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
@@ -561,7 +588,11 @@ private fun AlertTakeoverScreen(
                     )
                 ) {
                     CtaButtonContent(
-                        text = if (isPreview) "Close Preview (Done)" else "I've Done It",
+                        text = when {
+                            isTestAlert -> "Yes, I Saw & Heard It!"
+                            isPreview -> "Close Preview (Done)"
+                            else -> "I've Done It"
+                        },
                         leadingIcon = Icons.Rounded.CheckCircle,
                         tier = CtaTextTier.HERO,
                         iconSize = 26.dp,
@@ -569,41 +600,43 @@ private fun AlertTakeoverScreen(
                     )
                 }
 
-                OutlinedButton(
-                    onClick = onSnooze,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                        .testTag("alert_snooze_button"),
-                    shape = RoundedCornerShape(18.dp),
-                    contentPadding = CtaButtonDefaults.StandardPadding,
-                    border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.65f)),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = Color.White.copy(alpha = 0.12f),
-                        contentColor = Color.White
-                    )
-                ) {
-                    CtaButtonContent(
-                        text = "Snooze for $snoozeMinutes min",
-                        leadingIcon = Icons.Rounded.Snooze,
-                        tier = CtaTextTier.PRIMARY,
-                        iconSize = 22.dp
-                    )
-                }
+                if (!isTestAlert) {
+                    OutlinedButton(
+                        onClick = onSnooze,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                            .testTag("alert_snooze_button"),
+                        shape = RoundedCornerShape(18.dp),
+                        contentPadding = CtaButtonDefaults.StandardPadding,
+                        border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.65f)),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = Color.White.copy(alpha = 0.12f),
+                            contentColor = Color.White
+                        )
+                    ) {
+                        CtaButtonContent(
+                            text = "Snooze for $snoozeMinutes min",
+                            leadingIcon = Icons.Rounded.Snooze,
+                            tier = CtaTextTier.PRIMARY,
+                            iconSize = 22.dp
+                        )
+                    }
 
-                TextButton(
-                    onClick = onRequestSkip,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 50.dp)
-                        .testTag("alert_skip_button"),
-                    contentPadding = CtaButtonDefaults.CompactPadding
-                ) {
-                    AutoFitCtaText(
-                        text = "Skip This Time",
-                        tier = CtaTextTier.COMPACT,
-                        color = Color(0xFFFED7D7)
-                    )
+                    TextButton(
+                        onClick = onRequestSkip,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 50.dp)
+                            .testTag("alert_skip_button"),
+                        contentPadding = CtaButtonDefaults.CompactPadding
+                    ) {
+                        AutoFitCtaText(
+                            text = "Skip This Time",
+                            tier = CtaTextTier.COMPACT,
+                            color = Color(0xFFFED7D7)
+                        )
+                    }
                 }
             }
         }

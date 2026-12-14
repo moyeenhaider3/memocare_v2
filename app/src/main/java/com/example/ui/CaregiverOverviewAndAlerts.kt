@@ -16,10 +16,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.billing.BillingManager
 import com.example.firebase.CareCircleConstants
 import com.example.firebase.CaregiverAlert
 import com.example.firebase.LiveSummaryItem
@@ -47,12 +49,15 @@ fun CaregiverOverviewTab(
     onTogglePause: (Boolean) -> Unit,
     onConnectAnother: () -> Unit
 ) {
+    val context = LocalContext.current
     val careColors = LocalMemoCareColors.current
+    val billingManager = remember { BillingManager.getInstance(context) }
+    val entitlement by billingManager.entitlement.collectAsState()
     val circle = state.selectedCircle
     val live = state.liveSync
     val unreadAlerts = state.alerts.filter { !it.acknowledged }
 
-    // Prefer live synced reminders if backfilled; fall back immediately to /sync/live snapshot for zero-lag onboarding
+    // Prefer live synced reminders if backfilled; fall back immediately to /sync/live snapshot
     val todayYmd = TimeFormatters.todayYmd()
     val useFullReminders = state.reminders.isNotEmpty()
     val activeReminders = state.reminders.filter { it.active }
@@ -66,13 +71,13 @@ fun CaregiverOverviewTab(
         activeReminders.count { it.lastAction == "MISSED" && it.lastActionDateYmd == todayYmd }
     } else live?.missedTodayCount ?: 0
     val totalActive = if (useFullReminders) activeReminders.size else live?.totalActiveCount ?: 0
-    val adherencePercent = if (totalActive == 0) 100 else ((doneCount * 100) / totalActive).coerceIn(0, 100)
+    val hasSyncedData = live != null || useFullReminders
+    val adherencePercent: Int? = if (!hasSyncedData || totalActive <= 0) null else ((doneCount * 100) / totalActive).coerceIn(0, 100)
     val isPaused = circle?.remindersPaused ?: live?.remindersPaused ?: false
 
-    val lastActiveLabel = remember(circle?.lastActiveAt, live?.updatedAt) {
-        val tsMillis = circle?.lastActiveAt?.toDate()?.time ?: live?.updatedAt?.toDate()?.time
-        formatHeartbeatLabel(tsMillis)
-    }
+    val lastSyncMillis = live?.updatedAt?.toDate()?.time ?: circle?.lastActiveAt?.toDate()?.time
+    val isPatientOfflineOrStale = isSyncStale(lastSyncMillis)
+    val lastSyncedLabel = remember(lastSyncMillis) { formatLastSyncedLabel(lastSyncMillis) }
 
     val summaryRows: List<LiveSummaryItem> = remember(state.reminders, live, todayYmd) {
         if (state.reminders.isNotEmpty()) {
@@ -154,15 +159,17 @@ fun CaregiverOverviewTab(
                     }
                 }
 
-                // Last Active Heartbeat + Quick Action Pills
+                // Last Synced Heartbeat + Pause Pill
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    val syncHealthy = state.isOnline && hasSyncedData && !isPatientOfflineOrStale
                     Surface(
                         shape = RoundedCornerShape(99.dp),
-                        color = careColors.doneContainer
+                        color = if (syncHealthy) careColors.doneContainer else careColors.warningContainer,
+                        modifier = Modifier.testTag("overview_last_synced_chip")
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -170,15 +177,15 @@ fun CaregiverOverviewTab(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Favorite,
+                                imageVector = if (syncHealthy) Icons.Rounded.Sync else Icons.Rounded.CloudOff,
                                 contentDescription = null,
-                                tint = careColors.onDoneContainer,
+                                tint = if (syncHealthy) careColors.onDoneContainer else careColors.onWarningContainer,
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
-                                text = lastActiveLabel,
+                                text = lastSyncedLabel,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = careColors.onDoneContainer,
+                                color = if (syncHealthy) careColors.onDoneContainer else careColors.onWarningContainer,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
@@ -196,6 +203,83 @@ fun CaregiverOverviewTab(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                             )
                         }
+                    }
+                }
+            }
+        }
+
+        // Honest Connectivity & Patient Offline Warning Banner
+        if (!state.isOnline || !hasSyncedData || isPatientOfflineOrStale) {
+            item(key = "sync_warning_banner") {
+                CareCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("caregiver_sync_warning_banner"),
+                    containerColor = careColors.warningContainer,
+                    borderColor = careColors.warning
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CloudOff,
+                            contentDescription = "Sync warning",
+                            tint = careColors.onWarningContainer
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = when {
+                                    !state.isOnline -> "Your phone is offline"
+                                    !hasSyncedData -> "Waiting for first sync"
+                                    else -> "${circle?.patientName?.ifBlank { "Patient" } ?: "Patient"}'s phone may be offline"
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = careColors.onWarningContainer
+                            )
+                            Text(
+                                text = when {
+                                    !state.isOnline -> "Showing cached data only. Alerts and completion status will update once your connection returns."
+                                    !hasSyncedData -> "No daily status has synced from their phone yet. Missing data does not mean reminders were taken."
+                                    else -> "$lastSyncedLabel. Their phone may have no internet or be turned off — check in directly if a dose is due."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = careColors.onWarningContainer
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Advance Notice for 30-Day Trial Ending / Cloud Push Gating (Patient Alarms Always Free)
+        if (entitlement.isTrialEndingSoon || entitlement.isTrialExpired) {
+            item(key = "trial_cloud_notice") {
+                CareCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Info,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = if (entitlement.isTrialEndingSoon) {
+                                "Your 30-day free trial of cloud push alerts ends in ${entitlement.daysRemainingInTrial} day${if (entitlement.daysRemainingInTrial == 1) "" else "s"}. Your loved one's on-device alarms will NEVER stop."
+                            } else {
+                                "30-day cloud push trial ended. Instant cloud push alerts require MemoCare Gold, while your loved one's on-device alarms continue working free forever."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
@@ -316,14 +400,14 @@ fun CaregiverOverviewTab(
                             contentAlignment = Alignment.Center
                         ) {
                             CircularProgressIndicator(
-                                progress = { adherencePercent / 100f },
+                                progress = { (adherencePercent ?: 0) / 100f },
                                 modifier = Modifier.fillMaxSize(),
                                 strokeWidth = 8.dp,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = if (adherencePercent != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                                 trackColor = MaterialTheme.colorScheme.surfaceVariant
                             )
                             Text(
-                                text = "$adherencePercent%",
+                                text = adherencePercent?.let { "$it%" } ?: "—",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
@@ -335,8 +419,12 @@ fun CaregiverOverviewTab(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "$doneCount of $totalActive routines done" +
-                                    if (skippedCount + missedCount > 0) " · ${skippedCount + missedCount} skipped/missed" else "",
+                                text = when {
+                                    !hasSyncedData -> "No live status synced yet"
+                                    totalActive == 0 -> "No active reminders scheduled today"
+                                    else -> "$doneCount of $totalActive routines done" +
+                                        if (skippedCount + missedCount > 0) " · ${skippedCount + missedCount} skipped/missed" else ""
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = careColors.subtleText
                             )
@@ -445,7 +533,7 @@ fun CaregiverOverviewTab(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Open the Routines tab to add a schedule or install a Care Pack remotely.",
+                            text = "Open the Routines tab to add a reminder or fill a prescription-safe Routine Template remotely.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = careColors.subtleText
                         )
@@ -536,6 +624,10 @@ fun CaregiverAlertsTab(
     }
     val unreadCount = state.alerts.count { !it.acknowledged }
 
+    val lastSyncMillis = state.liveSync?.updatedAt?.toDate()?.time ?: state.selectedCircle?.lastActiveAt?.toDate()?.time
+    val isSyncUnverified = !state.isOnline || state.liveSync == null || isSyncStale(lastSyncMillis)
+    val lastSyncedLabel = remember(lastSyncMillis) { formatLastSyncedLabel(lastSyncMillis) }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
@@ -554,7 +646,7 @@ fun CaregiverAlertsTab(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Only skipped and missed doses appear here — zero routine noise.",
+                        text = "Skipped & missed doses • $lastSyncedLabel",
                         style = MaterialTheme.typography.bodyMedium,
                         color = careColors.subtleText
                     )
@@ -590,38 +682,79 @@ fun CaregiverAlertsTab(
 
         if (filtered.isEmpty()) {
             item {
-                CareCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(
+                if (isSyncUnverified) {
+                    // Never show missing/stale/offline data as "All caught up!"
+                    CareCard(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(28.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .testTag("alerts_unverified_sync_card"),
+                        containerColor = careColors.warningContainer,
+                        borderColor = careColors.warning
                     ) {
-                        Box(
+                        Column(
                             modifier = Modifier
-                                .size(56.dp)
-                                .clip(CircleShape)
-                                .background(careColors.doneContainer),
-                            contentAlignment = Alignment.Center
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Verified,
-                                contentDescription = null,
-                                tint = careColors.onDoneContainer,
-                                modifier = Modifier.size(30.dp)
+                                imageVector = Icons.Rounded.CloudOff,
+                                contentDescription = "Sync unverified",
+                                tint = careColors.onWarningContainer,
+                                modifier = Modifier.size(36.dp)
+                            )
+                            Text(
+                                text = when {
+                                    !state.isOnline -> "You Are Offline"
+                                    state.liveSync == null -> "No Sync Received Yet"
+                                    else -> "Patient Phone Not Synced Recently"
+                                },
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = careColors.onWarningContainer
+                            )
+                            Text(
+                                text = "$lastSyncedLabel. No alerts are shown, but missing sync data does not guarantee everything is fine.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = careColors.onWarningContainer
                             )
                         }
-                        Text(
-                            text = if (showOnlyUnread) "All caught up!" else "No alerts yet",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "You'll be notified automatically if a reminder is skipped or missed.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = careColors.subtleText
-                        )
+                    }
+                } else {
+                    CareCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(CircleShape)
+                                    .background(careColors.doneContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Verified,
+                                    contentDescription = null,
+                                    tint = careColors.onDoneContainer,
+                                    modifier = Modifier.size(30.dp)
+                                )
+                            }
+                            Text(
+                                text = if (showOnlyUnread) "No unread alerts" else "No alerts yet",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "$lastSyncedLabel. You'll receive a push alert if a reminder is skipped or missed.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = careColors.subtleText
+                            )
+                        }
                     }
                 }
             }
@@ -764,13 +897,20 @@ private fun AlertDetailCard(
     }
 }
 
-private fun formatHeartbeatLabel(millis: Long?): String {
-    if (millis == null || millis <= 0L) return "Waiting for first check-in"
+private const val STALE_SYNC_THRESHOLD_MS = 4L * 60L * 60L * 1000L // 4 hours
+
+private fun isSyncStale(millis: Long?): Boolean {
+    if (millis == null || millis <= 0L) return true
+    return (System.currentTimeMillis() - millis) > STALE_SYNC_THRESHOLD_MS
+}
+
+private fun formatLastSyncedLabel(millis: Long?): String {
+    if (millis == null || millis <= 0L) return "Never synced yet"
     val diffMin = ((System.currentTimeMillis() - millis) / 60_000L).coerceAtLeast(0L)
     return when {
-        diffMin < 2 -> "Active just now"
-        diffMin < 60 -> "Last active ${diffMin}m ago"
-        diffMin < 1440 -> "Last active ${diffMin / 60}h ago"
-        else -> "Last active ${diffMin / 1440}d ago"
+        diffMin < 2 -> "Last synced just now"
+        diffMin < 60 -> "Last synced ${diffMin}m ago"
+        diffMin < 1440 -> "Last synced ${diffMin / 60}h ago"
+        else -> "Last synced ${diffMin / 1440}d ago"
     }
 }

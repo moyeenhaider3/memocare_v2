@@ -38,7 +38,7 @@ fun PremiumPaywallScreen(
     val context = LocalContext.current
     val activity = context as? Activity
     val billingManager = remember { BillingManager.getInstance(context) }
-    val isSubscribed by billingManager.isSubscribed.collectAsState()
+    val entitlement by billingManager.entitlement.collectAsState()
     val care = LocalMemoCareColors.current
 
     BackHandler(onBack = onBack)
@@ -47,7 +47,7 @@ fun PremiumPaywallScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("MemoCare Gold", style = MaterialTheme.typography.titleLarge) },
+                title = { Text("Pricing & MemoCare Gold", style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
                     IconButton(
                         onClick = onBack,
@@ -78,6 +78,7 @@ fun PremiumPaywallScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                // Hero Header
                 CareCard(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     borderColor = MaterialTheme.colorScheme.primary
@@ -106,10 +107,11 @@ fun PremiumPaywallScreen(
                         Text(
                             text = "MemoCare Gold",
                             style = MaterialTheme.typography.headlineSmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Peace of mind for older adults and family caregivers with unlimited step-by-step routines and doctor-ready reports.",
+                            text = "30 days free to try full family cloud sync & push alerts. Clear pricing up front — your loved one's alarms NEVER stop.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             textAlign = TextAlign.Center
@@ -117,37 +119,91 @@ fun PremiumPaywallScreen(
                     }
                 }
 
-                CareCard {
+                // Clear Guarantee: What Stays Free Forever
+                CareCard(
+                    containerColor = care.doneContainer.copy(alpha = 0.65f),
+                    borderColor = care.done,
+                    modifier = Modifier.testTag("paywall_free_forever_card")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Favorite,
+                                contentDescription = null,
+                                tint = care.done
+                            )
+                            Text(
+                                text = "Always Free — Alarms Never Stop",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = care.onDoneContainer
+                            )
+                        }
+                        PlanFeatureRow(
+                            Icons.Rounded.Alarm,
+                            "On-Device Reminders & Exact Alarms",
+                            "Unlimited local reminders, chained routines, full-screen alerts, and spoken voice reminders stay free forever — even if your trial ends."
+                        )
+                        PlanFeatureRow(
+                            Icons.Rounded.FactCheck,
+                            "Offline Daily Care Log",
+                            "All Done, Snoozed, and Skipped history on your phone works completely offline with zero ads."
+                        )
+                        Text(
+                            text = "Safety Promise: MemoCare will never silently disable or pause existing alarms when a trial or subscription ends.",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = care.onDoneContainer
+                        )
+                    }
+                }
+
+                // What Requires MemoCare Gold After 30-Day Free Trial (Cloud-Cost Features)
+                CareCard(modifier = Modifier.testTag("paywall_gold_cloud_card")) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        GoldBenefit(
-                            Icons.Rounded.Link,
-                            "Unlimited Chained Routines",
-                            "Link meals, medicines, and check-ins in exact multi-step order."
+                        Text(
+                            text = "MemoCare Gold (After 30-Day Free Trial)",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
                         )
-                        GoldBenefit(
+                        Text(
+                            text = "Covers cloud servers & real-time push alert delivery:",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = care.subtleText
+                        )
+                        PlanFeatureRow(
                             Icons.Rounded.NotificationsActive,
-                            "Full-Screen Spoken Alerts",
-                            "Clear lock-screen takeover with slow, calm voice reminders."
+                            "Instant Caregiver Cloud Push Alerts",
+                            "Real-time push notifications sent to family caregivers when a dose is skipped or missed."
                         )
-                        GoldBenefit(
+                        PlanFeatureRow(
+                            Icons.Rounded.Diversity1,
+                            "Multi-Patient Family Sync & Remote Edits",
+                            "Manage schedules remotely across devices and monitor live sync status."
+                        )
+                        PlanFeatureRow(
                             Icons.Rounded.PictureAsPdf,
-                            "Doctor-Ready Adherence PDFs",
-                            "Export clean summaries with per-medication statistics anytime."
-                        )
-                        GoldBenefit(
-                            Icons.Rounded.Verified,
-                            "100% Ad-Free & Calm",
-                            "Zero distractions for seniors and caregivers."
+                            "Doctor-Ready Adherence PDF Exports",
+                            "Export clean summaries with per-reminder adherence stats anytime."
                         )
                     }
                 }
 
-                CareCard {
+                // Transparent Pricing & Auto-Renewal Terms BEFORE Trial Starts
+                CareCard(modifier = Modifier.testTag("paywall_terms_card")) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -160,29 +216,52 @@ fun PremiumPaywallScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column {
-                                Text("Monthly Plan", style = MaterialTheme.typography.titleMedium)
+                                Text("MemoCare Gold Monthly", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                 Text(
-                                    "30-Day Free Trial",
+                                    text = if (entitlement.daysRemainingInTrial > 0 && !entitlement.isSubscribed) {
+                                        "30-Day Free Trial (${entitlement.daysRemainingInTrial} days left)"
+                                    } else {
+                                        "30-Day Free Trial for New Subscribers"
+                                    },
                                     style = MaterialTheme.typography.labelMedium,
                                     color = care.done,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
                             Column(horizontalAlignment = Alignment.End) {
-                                Text("$4.99 / mo", style = MaterialTheme.typography.titleLarge)
+                                Text(
+                                    text = entitlement.localizedRecurringPrice,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
                                 Text("Cancel anytime", style = MaterialTheme.typography.bodySmall, color = care.subtleText)
                             }
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
                         Text(
-                            text = "No charge today. After your 30-day free trial, Google Play automatically renews at $4.99/month. Cancel anytime in Google Play Subscriptions at least 24 hours before renewal.",
+                            text = "Pricing & Renewal Terms: $0 today during your 30-day free trial. After the trial, Google Play automatically renews at ${entitlement.localizedRecurringPrice} unless canceled at least 24 hours before renewal in Google Play > Subscriptions. We send clear notice before your trial ends, and your loved one's on-device alarms remain free forever.",
                             style = MaterialTheme.typography.bodySmall,
                             color = care.subtleText
                         )
                     }
                 }
 
-                if (isSubscribed) {
+                entitlement.statusMessage?.let { msg ->
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
+
+                if (entitlement.isSubscribed) {
                     CareCard(containerColor = care.doneContainer, borderColor = care.done) {
                         Row(
                             modifier = Modifier
@@ -196,7 +275,8 @@ fun PremiumPaywallScreen(
                             Text(
                                 text = "MemoCare Gold is Active",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = care.onDoneContainer
+                                color = care.onDoneContainer,
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }
@@ -204,9 +284,7 @@ fun PremiumPaywallScreen(
                     Button(
                         onClick = {
                             if (activity != null) {
-                                billingManager.purchaseSubscription(activity) {
-                                    Toast.makeText(context, "MemoCare Gold activated", Toast.LENGTH_SHORT).show()
-                                }
+                                billingManager.purchaseSubscription(activity)
                             }
                         },
                         modifier = Modifier
@@ -216,18 +294,24 @@ fun PremiumPaywallScreen(
                         shape = RoundedCornerShape(16.dp),
                         contentPadding = CtaButtonDefaults.StandardPadding
                     ) {
-                        AutoFitCtaText(text = "Start 30-Day Free Trial", tier = CtaTextTier.PRIMARY)
+                        AutoFitCtaText(
+                            text = "Start 30-Day Free Trial (${entitlement.localizedRecurringPrice} after)",
+                            tier = CtaTextTier.PRIMARY
+                        )
                     }
 
                     TextButton(
                         onClick = {
-                            billingManager.updateSubscriptionState(true)
-                            Toast.makeText(context, "Subscription restored", Toast.LENGTH_SHORT).show()
+                            billingManager.restorePurchases { _, message ->
+                                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                            }
                         },
-                        modifier = Modifier.testTag("paywall_restore_button"),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("paywall_restore_button"),
                         contentPadding = CtaButtonDefaults.CompactPadding
                     ) {
-                        AutoFitCtaText(text = "Restore Purchases", tier = CtaTextTier.COMPACT)
+                        AutoFitCtaText(text = "Restore Play Store Purchases", tier = CtaTextTier.COMPACT)
                     }
                 }
 
@@ -238,7 +322,7 @@ fun PremiumPaywallScreen(
 }
 
 @Composable
-private fun GoldBenefit(icon: ImageVector, title: String, subtitle: String) {
+private fun PlanFeatureRow(icon: ImageVector, title: String, subtitle: String) {
     val care = LocalMemoCareColors.current
     Row(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -251,7 +335,7 @@ private fun GoldBenefit(icon: ImageVector, title: String, subtitle: String) {
             modifier = Modifier.size(22.dp)
         )
         Column {
-            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = care.subtleText)
         }
     }

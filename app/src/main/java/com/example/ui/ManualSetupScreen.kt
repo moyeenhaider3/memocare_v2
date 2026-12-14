@@ -28,6 +28,8 @@ import com.example.ui.components.AutoFitCtaText
 import com.example.ui.components.CareCard
 import com.example.ui.components.CtaButtonDefaults
 import com.example.ui.components.CtaTextTier
+import com.example.analytics.MemoCareAnalytics
+import com.example.analytics.ReminderCreateSource
 import com.example.ui.theme.LocalMemoCareColors
 import com.example.util.TimeFormatters
 import kotlinx.coroutines.launch
@@ -339,6 +341,10 @@ fun ManualSetupScreen(
                                                 viewModel.repository.updateReminder(toSave)
                                             } else {
                                                 viewModel.repository.insertReminder(toSave)
+                                                MemoCareAnalytics.trackFirstReminderCreated(
+                                                    context = context,
+                                                    source = ReminderCreateSource.MANUAL
+                                                )
                                             }
                                             onSaved()
                                         }
@@ -380,8 +386,8 @@ private fun StepOneWhat(
 ) {
     val suggestions = listOf(
         "Morning Medicine",
-        "Blood Sugar Check",
-        "BP Pill",
+        "Evening Tablet",
+        "Daily Health Check",
         "Glass of Water",
         "Evening Walk"
     )
@@ -395,8 +401,8 @@ private fun StepOneWhat(
     OutlinedTextField(
         value = name,
         onValueChange = onNameChange,
-        label = { Text("Reminder name") },
-        placeholder = { Text("e.g., Metformin 500mg") },
+        label = { Text("Reminder name (from your prescription)") },
+        placeholder = { Text("e.g., Morning Medicine") },
         isError = nameError,
         supportingText = if (nameError) {
             { Text("Please enter a short name for this reminder") }

@@ -4,15 +4,22 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.analytics.MemoCareAnalytics
+import com.example.analytics.PairingDirection
+import com.example.analytics.ReminderCreateSource
 import com.example.data.ConfirmationLog
 import com.example.data.Reminder
 import com.example.data.ReminderRepository
 import com.example.data.RoutineShiftSnapshot
 import com.example.data.UndoSnapshot
 import com.example.firebase.CareCircle
+import com.example.firebase.CircleInvite
+import com.example.firebase.DraftReminderItem
 import com.example.firebase.FamilyNote
 import com.example.firebase.FirestoreErrorHandler
+import com.example.firebase.JoinRequest
 import com.example.firebase.OperationType
+import com.example.ui.components.ConfirmedTemplateStep
 import com.example.ui.theme.MemoCareThemeMode
 import com.example.util.TimeFormatters
 import kotlinx.coroutines.CancellationException
@@ -82,6 +89,15 @@ class CareViewModel(
     private val _activeFamilyNotes = MutableStateFlow<List<FamilyNote>>(emptyList())
     val activeFamilyNotes: StateFlow<List<FamilyNote>> = _activeFamilyNotes.asStateFlow()
 
+    private val _pendingJoinRequests = MutableStateFlow<List<JoinRequest>>(emptyList())
+    val pendingJoinRequests: StateFlow<List<JoinRequest>> = _pendingJoinRequests.asStateFlow()
+
+    private val _pendingDraftInvite = MutableStateFlow<CircleInvite?>(null)
+    val pendingDraftInvite: StateFlow<CircleInvite?> = _pendingDraftInvite.asStateFlow()
+
+    private val _inviteLookupError = MutableStateFlow<String?>(null)
+    val inviteLookupError: StateFlow<String?> = _inviteLookupError.asStateFlow()
+
     private val _careCircleBusy = MutableStateFlow(false)
     val careCircleBusy: StateFlow<Boolean> = _careCircleBusy.asStateFlow()
 
@@ -89,6 +105,7 @@ class CareViewModel(
     private var circleSyncJob: Job? = null
     private var reminderSyncJob: Job? = null
     private var notesSyncJob: Job? = null
+    private var joinReqSyncJob: Job? = null
     private var lastKnownMembers: Set<String> = emptySet()
 
     init {
@@ -196,6 +213,19 @@ class CareViewModel(
                         _activeFamilyNotes.value = notes.filter { !it.dismissed }
                     }
             }
+
+            // 4. Observe pending Caregiver join requests for explicit patient consent
+            joinReqSyncJob = launch {
+                repository.firestoreRepo.observePendingJoinRequests(uid)
+                    .catch { error ->
+                        val fsEx = FirestoreErrorHandler.extractFirestoreException(error)
+                        if (error is CancellationException && fsEx == null) throw error
+                        FirestoreErrorHandler.handleFirestoreError(error, OperationType.LIST, "care_circles/$uid/join_requests")
+                    }
+                    .collect { reqs ->
+                        _pendingJoinRequests.value = reqs
+                    }
+            }
         }
     }
 
@@ -203,11 +233,14 @@ class CareViewModel(
         circleSyncJob?.cancel()
         reminderSyncJob?.cancel()
         notesSyncJob?.cancel()
+        joinReqSyncJob?.cancel()
         circleSyncJob = null
         reminderSyncJob = null
         notesSyncJob = null
+        joinReqSyncJob = null
         boundUid = null
         lastKnownMembers = emptySet()
+        _pendingJoinRequests.value = emptyList()
     }
 
     override fun onCleared() {
@@ -323,15 +356,152 @@ class CareViewModel(
         }
     }
 
-    fun installCarePack(packId: String, packTitle: String) {
+    fun installConfirmedTemplate(steps: List<ConfirmedTemplateStep>, templateTitle: String) {
         viewModelScope.launch {
-            val added = repository.installCarePack(packId)
+            val added = repository.installConfirmedTemplateSteps(steps)
+            if (added > 0) {
+                MemoCareAnalytics.trackFirstReminderCreated(appContext, ReminderCreateSource.TEMPLATE)
+            }
             val msg = if (added > 0) {
-                "Added $added reminder${if (added == 1) "" else "s"} from $packTitle"
+                "Added $added reminder${if (added == 1) "" else "s"} from $templateTitle"
             } else {
-                "$packTitle is already in your routines"
+                "Those reminders are already in your routines"
             }
             _feedback.tryEmit(UiFeedbackEvent.Message(msg))
+        }
+    }
+
+    fun createOnboardingFirstReminder(
+        name: String,
+        category: String = "Medical",
+        anchorEvent: String = "None",
+        time24: String = "08:00",
+        direction: String = "Fixed",
+        offsetMinutes: Int = 0,
+        notes: String = "",
+        onCreated: () -> Unit = {}
+    ) {
+        val cleanName = name.trim()
+        if (cleanName.isBlank()) return
+        viewModelScope.launch {
+            val rem = Reminder(
+                name = cleanName,
+                type = category.ifBlank { "Medical" },
+                notes = notes.trim(),
+                anchorEvent = anchorEvent,
+                anchorTime = time24,
+                direction = direction,
+                offsetMinutes = offsetMinutes,
+                isChainStart = true,
+                repeatDays = "1,2,3,4,5,6,7",
+                isActive = true
+            )
+            repository.insertReminder(rem)
+            MemoCareAnalytics.trackFirstReminderCreated(appContext, ReminderCreateSource.ONBOARDING)
+            onCreated()
+        }
+    }
+
+    fun lookupCaregiverDraftInvite(code: String, onFound: (CircleInvite) -> Unit = {}) {
+        viewModelScope.launch {
+            _careCircleBusy.value = true
+            _inviteLookupError.value = null
+            val res = repository.firestoreRepo.lookupCaregiverDraftInvite(code)
+            _careCircleBusy.value = false
+            res.onSuccess { invite ->
+                _pendingDraftInvite.value = invite
+                onFound(invite)
+            }.onFailure { err ->
+                _inviteLookupError.value = FirestoreErrorHandler.friendlyMessage(err)
+            }
+        }
+    }
+
+    fun clearPendingDraftInvite() {
+        _pendingDraftInvite.value = null
+        _inviteLookupError.value = null
+    }
+
+    fun approveCaregiverDraftInvite(
+        invite: CircleInvite,
+        approvedDrafts: List<DraftReminderItem>,
+        patientName: String,
+        onApproved: () -> Unit
+    ) {
+        viewModelScope.launch {
+            _careCircleBusy.value = true
+            _inviteLookupError.value = null
+            val prefs = _prefsState.value
+            val cleanName = patientName.trim().ifBlank { invite.patientName }.ifBlank { prefs.userName }
+            val (bh, bm) = parseHourMin(prefs.mealBreakfast, 8, 0)
+            val (lh, lm) = parseHourMin(prefs.mealLunch, 13, 0)
+            val (dh, dm) = parseHourMin(prefs.mealDinner, 20, 0)
+
+            val res = repository.firestoreRepo.approveCaregiverDraftAsPatient(
+                invite = invite,
+                patientName = cleanName,
+                patientPhone = prefs.userPhone,
+                breakfastHour = bh,
+                breakfastMinute = bm,
+                lunchHour = lh,
+                lunchMinute = lm,
+                dinnerHour = dh,
+                dinnerMinute = dm
+            )
+            res.onSuccess { circle ->
+                if (cleanName.isNotBlank()) {
+                    repository.editPrefs { putString("user_name", cleanName) }
+                }
+                val importedCount = repository.importApprovedDraftReminders(approvedDrafts, invite.caregiverName)
+                if (importedCount > 0) {
+                    MemoCareAnalytics.trackFirstReminderCreated(appContext, ReminderCreateSource.CAREGIVER_DRAFT)
+                }
+                MemoCareAnalytics.trackPairingDone(appContext, PairingDirection.CAREGIVER_FIRST)
+                _patientCircle.value = circle
+                _pendingDraftInvite.value = null
+                refreshPrefs()
+                repository.syncManager.pushAllLocalRemindersAndLiveSnapshot()
+                _feedback.tryEmit(
+                    UiFeedbackEvent.Message("Connected with ${invite.caregiverName.ifBlank { "your caregiver" }}!")
+                )
+                onApproved()
+            }.onFailure { err ->
+                _inviteLookupError.value = FirestoreErrorHandler.friendlyMessage(err)
+            }
+            _careCircleBusy.value = false
+        }
+    }
+
+    fun approveJoinRequest(request: JoinRequest) {
+        viewModelScope.launch {
+            _careCircleBusy.value = true
+            repository.firestoreRepo.approveJoinRequest(request)
+                .onSuccess {
+                    MemoCareAnalytics.trackPairingDone(appContext, PairingDirection.PATIENT_FIRST)
+                    _feedback.tryEmit(
+                        UiFeedbackEvent.Message("Approved ${request.caregiverName.ifBlank { "caregiver" }} to join your Care Circle")
+                    )
+                }
+                .onFailure {
+                    _feedback.tryEmit(UiFeedbackEvent.Message(FirestoreErrorHandler.friendlyMessage(it)))
+                }
+            _careCircleBusy.value = false
+        }
+    }
+
+    fun declineJoinRequest(request: JoinRequest) {
+        viewModelScope.launch {
+            _careCircleBusy.value = true
+            repository.firestoreRepo.declineJoinRequest(request.caregiverUid)
+                .onSuccess {
+                    _feedback.tryEmit(
+                        UiFeedbackEvent.Message("Declined request from ${request.caregiverName.ifBlank { "caregiver" }}")
+                    )
+                }
+                .onFailure {
+                    _feedback.tryEmit(UiFeedbackEvent.Message(FirestoreErrorHandler.friendlyMessage(it)))
+                }
+            _careCircleBusy.value = false
         }
     }
 

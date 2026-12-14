@@ -2,13 +2,13 @@
 
 # MemoCare
 
-**Calm daily medication & routine companion — connected with family caregivers in real time.**
+**Calm daily medication & routine companion — built for older adults and connected with family caregivers in real time.**
 
 [![Platform](https://img.shields.io/badge/Platform-Android%207.0%2B-155E63?style=flat-square&logo=android&logoColor=white)](https://developer.android.com)
-[![Version](https://img.shields.io/badge/Version-2.0.5-357A54?style=flat-square)](#)
+[![Version](https://img.shields.io/badge/Version-2.0.7-357A54?style=flat-square)](#)
 [![Experience](https://img.shields.io/badge/Experience-100%25%20Ad--Free-2E6F73?style=flat-square)](#)
 [![Accessibility](https://img.shields.io/badge/Accessibility-Large%20Text%20%26%20Voice-B86B2B?style=flat-square)](#accessibility--comfort)
-[![Care Circle](https://img.shields.io/badge/Family%20Sync-Live%20Care%20Circle-155E63?style=flat-square)](#using-caregiver-mode--pairing-a-care-circle)
+[![Care Circle](https://img.shields.io/badge/Family%20Sync-Consent--First%20Care%20Circle-155E63?style=flat-square)](#1-caregiver-first-family-setup-recommended)
 
 </div>
 
@@ -19,14 +19,16 @@
 - [What Is MemoCare?](#what-is-memocare)
 - [The Problems MemoCare Solves](#the-problems-memocare-solves)
 - [Key Capabilities at a Glance](#key-capabilities-at-a-glance)
-- [Ready-Made Care Packs](#ready-made-care-packs)
+- [Prescription-Safe Routine Templates](#prescription-safe-routine-templates)
 - [How MemoCare Works](#how-memocare-works)
 - [How to Use MemoCare](#how-to-use-memocare)
-  - [1. Getting Started](#1-getting-started)
-  - [2. Using Patient Mode](#2-using-patient-mode)
-  - [3. Using Caregiver Mode & Pairing a Care Circle](#3-using-caregiver-mode--pairing-a-care-circle)
+  - [1. Caregiver-First Family Setup (Recommended)](#1-caregiver-first-family-setup-recommended)
+  - [2. Short Patient-First Setup](#2-short-patient-first-setup)
+  - [3. Guided Alarm Permissions & 5-Second Test Alert](#3-guided-alarm-permissions--5-second-test-alert)
+  - [4. Daily Use in Patient Mode](#4-daily-use-in-patient-mode)
+  - [5. Monitoring & Remote Care in Caregiver Mode](#5-monitoring--remote-care-in-caregiver-mode)
 - [Accessibility & Comfort](#accessibility--comfort)
-- [MemoCare Gold](#memocare-gold)
+- [Pricing: Always Free vs. MemoCare Gold](#pricing-always-free-vs-memocare-gold)
 - [Privacy, Security & Permissions](#privacy-security--permissions)
 - [Medical Disclaimer & License](#medical-disclaimer--license)
 
@@ -34,72 +36,99 @@
 
 ## What Is MemoCare?
 
-**MemoCare** is a calm, accessible Android app that helps older adults, people managing multi-step daily health schedules, and busy families stay on top of medications and routines—without the stress of rigid clock alarms or constant check-in texts.
+**MemoCare** is a calm, accessible Android app that helps older adults, people managing multi-step daily schedules, and adult children caring for aging parents stay on top of medications and daily routines—without rigid clock alarms, confusing multi-screen forms, or constant check-in texts.
 
-Unlike standard reminder apps that only ring at fixed times and leave loved ones guessing, MemoCare adapts to real life:
+Unlike standard reminder apps that only ring at fixed times and leave family members guessing, MemoCare is built around how families actually coordinate care:
 
-- **For Patients:** Reminders anchor to everyday routines (*Wake Up, Breakfast, Lunch, Dinner, Bedtime*), chain together in safe step-by-step order, and speak aloud on a clear full-screen alert when it is time to act.
-- **For Family Caregivers:** A private **Care Circle** syncs live progress between separate Google accounts so family members receive quiet alerts *only* when a dose is skipped or missed, can update schedules remotely, send warm spoken notes, and export doctor-ready adherence reports.
+- **Caregiver-First Setup:** An adult child can create a Care Circle, draft their parent's daily reminders directly from the parent's prescription, and send a single invite link over **WhatsApp** or **SMS** (with a 6-character code fallback). The parent simply installs MemoCare, signs in, reviews what is shared, and taps **Approve & Start**.
+- **Calm, Senior-Friendly Patient Experience:** Large, high-contrast screens with one clear action at a time, routine-anchored reminders (*Wake Up, Breakfast, Lunch, Dinner, Bedtime*), step-by-step linked chains with safety pauses, and full-screen spoken alerts that work reliably even offline.
+- **Honest, Low-Fatigue Caregiver Alerts:** Real-time push notifications (with background fallback) alert family members *only* when a step is skipped or missed, always display **Last Synced** status, and explicitly warn when a parent's phone is offline or stale—never displaying missing data as *"all fine"*.
 
 ---
 
 ## The Problems MemoCare Solves
 
-| Everyday Problem | Why Standard Alarm Apps Fail | How MemoCare Solves It |
+| Everyday Problem | Why Standard Reminder Apps Fail | How MemoCare Solves It |
 | :--- | :--- | :--- |
-| **Meals & wake-up times shift** | Fixed clock alarms ring at the wrong moment when breakfast or dinner runs late. | **Daily Routine Anchors & "Just Happened?"** let you anchor medicines before/after meals and shift today's schedule in one tap. |
-| **Multi-step timing matters** | Taking a follow-up pill or meal too early—or after skipping step one—can be unsafe. | **Step-by-Step Chained Routines** only start the countdown *after* the previous step is marked **Done**, and automatically pause follow-ups if an earlier step is skipped. |
-| **Silent notifications get missed** | Tiny notification banners are easy for older adults to overlook or accidentally swipe away. | **Full-Screen Lock-Screen Spoken Alerts** wake the screen with large, high-contrast buttons (**I've Done It**, **Snooze**, **Skip**) and read the medicine name and dosage note aloud. |
-| **Caregiver worry & awkward nagging** | Family members repeatedly text *"Did you take your pills?"* or don't find out about missed doses until days later. | **Zero-Noise Live Care Circle** shows today's live progress and sends alerts *only* when a task is skipped or missed—complete with the patient's skip reason. |
-| **Doctor visits lack clear history** | Remembering a month of missed doses and reasons during an appointment is nearly impossible. | **Care Log & Doctor PDF Export** tracks adherence percentages, daily streaks, per-medication breakdowns, and generates clean PDF reports ready to share. |
+| **Setup is hard for older parents** | Expecting a parent to enter complex schedules and pair accounts from scratch causes drop-off. | **Caregiver-First Setup** lets the adult child draft routines first and send a WhatsApp/SMS invite link; the parent just reviews and approves. |
+| **Meals & wake-up times shift** | Fixed clock alarms ring at the wrong moment when breakfast or dinner runs late. | **Daily Routine Anchors & "Just Happened?"** anchor reminders to meals and shift today's schedule in one tap (with Undo). |
+| **Multi-step timing & safety matter** | Taking a follow-up step too early—or after skipping step one—can be risky. | **Step-by-Step Chained Routines** start the next countdown only after step one is marked **Done**, auto-pause follow-ups on a skip, and show a **safety warning confirmation** before allowing **Run Anyway**. |
+| **Silent alarms fail unnoticed** | Missing Android permissions or battery restrictions silently delay or block critical reminders. | **Guided One-at-a-Time Permissions + 5-Second Test Alert** explains every permission in plain language, verifies an actual alarm fires, and displays a clear warning if alarms are at risk. |
+| **Caregiver blind spots & false reassurance** | Dashboards that show "100%" or "All good" when a parent's phone is offline create dangerous false confidence. | **Honest Sync Status & Push Alerts** send real-time push alerts on skipped/missed doses, show **Last Synced** timestamps, display `—` instead of `100%` when unsynced, and warn clearly if the patient's phone is offline. |
+| **Preset medical templates risk dosage mistakes** | Pre-filled drug names, doses, and medical intervals can conflict with a patient's actual prescription. | **Prescription-Safe Routine Templates** contain zero preset drug names, doses, or medical timings—users enter and explicitly confirm every detail from their own prescription. |
 
 ---
 
 ## Key Capabilities at a Glance
 
 ### Patient Mode
-- **Up Next Spotlight:** Highlights the single most urgent or next scheduled task at the top of the **Today** screen with one-tap **Mark Done**, **Snooze**, **Skip**, and **Read Aloud**.
+- **Short Senior Onboarding:** One action per screen with large text—either enter a family invite code or create your first reminder right away, then verify alerts with the Guided Permissions & Test Alert flow. Themes and optional profile fields wait cleanly in Settings.
+- **Patient Consent & Privacy Control:** Before any caregiver gains access, the patient explicitly sees what will be shared (daily schedule, Done/Skipped/Missed status, skip reasons, and caregiver remote edits) and taps **Approve** or **Decline**. Caregivers can be removed instantly at any time.
+- **Up Next Spotlight:** Highlights the next scheduled step on **Today** with one-tap **Mark Done**, **Snooze**, **Skip** (with quick skip reasons), and **Read Aloud**.
 - **Three Flexible Trigger Modes:**
   1. **At a Specific Time** — Rings at a fixed clock time.
   2. **Around a Daily Routine** — Rings *Before*, *At*, or *After* Wake Up, Breakfast, Lunch, Dinner, or Bedtime.
-  3. **After Another Task** — Chains after any existing reminder and waits until that step is marked **Done**.
-- **Live "Just Happened?" Shifts:** Ate breakfast 40 minutes late? Tap **Breakfast Now** and MemoCare recalculates every meal-linked reminder for the rest of today automatically (with one-tap Undo).
-- **Quick Skip Reasons:** When skipping a reminder, tap a clear reason (*Already took it earlier*, *Not feeling well today*, *Ran out of medicine*, *Doctor advised to skip*, or *Skip without a reason*) so your Care Log and family caregivers always have context.
-- **Pause All Alerts Today:** Traveling or at a clinic visit? Silence alarms for the rest of today—everything resumes automatically tomorrow morning.
-- **Full-Screen Spoken Alerts & Safe Preview:** Clear lock-screen takeover with alarm sound, gentle vibration, optional **Slow & Clear Voice**, automatic unanswered follow-up escalation, and a built-in **Preview Alert Screen & Voice** button in Settings.
-- **Care Log & Doctor PDF:** Filter by **7 Days**, **30 Days**, or **All Time**, view your adherence ring, check-in streak, and per-medication breakdown, and export a **Doctor PDF** or plain-text **Share Summary**.
+  3. **After Another Task** — Chains after any prerequisite reminder and waits until that step is marked **Done**.
+- **Safe "Run Anyway" Override:** If a prerequisite step was skipped, linked follow-ups auto-pause. Tapping **Run Anyway** shows a clear medical safety warning asking the user to confirm they have checked their prescription or doctor's guidance before proceeding.
+- **Full Offline Reliability:** Core reminders, local exact alarms, full-screen spoken alerts, daily logs, phone restart recovery, and timezone change recalculations all work directly on the device—even without internet.
+- **Care Log & Doctor PDF:** Review 7-day, 30-day, or all-time history, daily streaks, per-reminder adherence, and export a formatted **Doctor PDF** or text summary.
 
 ### Caregiver Mode
-- **Multi-Loved-One Dashboard:** Connect to one or more Care Circles and switch between loved ones right from the **Overview** tab.
-- **Live Progress & Heartbeat:** See today's adherence ring, completed/skipped/missed counts, next upcoming reminder, and a **Last Active** status pill.
-- **Zero-Noise Care Alerts:** Dedicated **Alerts** tab (plus optional **15-minute Background Alert Checks**) surfaces *only* skipped and missed reminders along with any skip reason.
-- **One-Tap Support Actions:** Call your loved one directly from the app, send a warm **Gentle Family Note** that appears as a speakable banner on their Today screen, or mark alerts as **Reviewed**.
-- **Remote Schedule Management:** Add, edit, toggle, or remove routines and chained steps, install remote Care Packs, adjust shared **Breakfast / Lunch / Dinner** meal times, or remotely **Pause Today's Reminders**—changes sync directly to their alarms.
-- **Caregiver Adherence PDF:** Generate and share Doctor PDF reports directly from the Caregiver **Log & More** tab.
+- **Caregiver-First Setup Wizard:** Enter your loved one's name, draft their daily reminders from their prescription (with required confirmation), and share an expiring 72-hour invite link over **WhatsApp**, **SMS**, **More Share Options**, or a **6-character code**.
+- **Real-Time Push Alerts & Reliable Fallback:** Instant push notifications arrive when your loved one skips or misses a reminder, backed by live cloud listeners and optional 15-minute background checks.
+- **Honest Sync & Offline Warnings:** Every Overview card shows **Last Synced** timing, flags when the caregiver device is offline or the parent's phone hasn't synced recently, shows `—` instead of `100%` when no data is available, and never displays *"All caught up"* when sync is stale or offline.
+- **Multi-Loved-One Support:** Switch between connected family members from the **Overview** header.
+- **One-Tap Support & Remote Edits:** Call your loved one directly, send a warm **Gentle Family Note** that displays and speaks aloud on their Today screen, update routines or shared meal times remotely, or pause today's reminders when needed.
 
 ---
 
-## Ready-Made Care Packs
+## Prescription-Safe Routine Templates
 
-Add proven daily schedules in one tap without overwriting existing reminders (duplicates are automatically skipped):
+MemoCare includes structured schedule templates with **zero hardcoded drug names, doses, or medical intervals**. For every medical template, you enter each item name, dose note, and timing directly from your own prescription and confirm accuracy before saving:
 
-| Care Pack | Category | What's Included |
+| Routine Template | Category | How It Works |
 | :--- | :--- | :--- |
-| **Diabetic Daily Care** | Medical | Morning Blood Sugar Check (at Wake Up) → Metformin 500mg (15m before Breakfast) → Insulin Dose (30m after Metformin) → Evening Glucose Check (10m before Dinner) |
-| **Blood Pressure Routine** | Medical | Morning BP Pill (10m after Wake Up) → Evening BP Pill (20m after Dinner) → Blood Pressure Check (40m after Evening Pill) |
-| **School Morning Chain** | Kids | Morning Wake Up → Brush Teeth (10m after) → Eat Breakfast (15m after) → Multivitamin Drop & Leave for School Bus |
-| **Daily Hydration** | Hydration | Four gentle water reminders spaced throughout the day (8:30 AM, 11:00 AM, 2:30 PM, 5:30 PM) |
-| **Thyroid Morning Chain** *(Caregiver Guide)* | Medical | Thyroid Pill (at Wake Up) → Safe to Eat Breakfast (45m after Thyroid Pill is marked Done) |
+| **Morning & Follow-Up Chain** | Medical *(confirmation required)* | Two linked steps where Step 2 starts only after Step 1 is marked Done, using the wait time from your prescription. |
+| **Twice-Daily Schedule** | Medical *(confirmation required)* | Morning (Breakfast-anchored) and Evening (Dinner-anchored) slots filled in from your prescription label. |
+| **Meal-Anchored Check-In** | Medical *(confirmation required)* | Single custom reminder anchored before, at, or after Breakfast, Lunch, or Dinner. |
+| **Daily Hydration Check-Ins** | Hydration *(non-medical)* | Gentle Morning, Afternoon, and Evening water check-ins you can customize freely. |
 
 ---
 
 ## How MemoCare Works
 
-### 1. Chained Routine & Safety Auto-Pause Flow
+### 1. Caregiver-First Family Pairing & Consent Flow
+
+```text
+┌────────────────────────────────────┐     ┌────────────────────────────────────┐
+│  CAREGIVER PHONE (Google Acct A)   │     │   PATIENT PHONE (Google Acct B)    │
+│                                    │     │                                    │
+│ 1. Signs in & picks Caregiver Mode │     │ 4. Installs via Play Store link    │
+│ 2. Drafts parent's reminders from  │     │    (or taps memocare:// deep link  │
+│    prescription & confirms details │     │    or enters 6-char fallback code) │
+│ 3. Sends 72h invite via WhatsApp   │────►│ 5. Signs in with OWN Google acct   │
+│    or SMS (link + 6-char code)     │     │ 6. Reviews privacy disclosure +    │
+│                                    │     │    drafted reminders               │
+│                                    │◄────│ 7. Taps [ Approve & Start ]        │
+└─────────────────┬──────────────────┘     └─────────────────┬──────────────────┘
+                  │                                          │
+                  │  Live "Last Synced" status,              │
+                  │  Push alerts on SKIPPED/MISSED only      │
+                  │◄─────────────────────────────────────────┤
+                  │                                          │
+                  │  Remote schedule updates, shared meal    │
+                  │  times, pause toggle & Family Notes      │
+                  ├─────────────────────────────────────────►│
+                  ▼                                          ▼
+       Overview, Push Alerts,                    Local Exact Alarms fire even
+       Routines & Doctor PDF                     offline, after reboot & travel
+```
+
+### 2. Chained Routine & Safety Auto-Pause Flow
 
 ```text
 ┌─────────────────────────────────────────────────────────────────────────┐
-│  Step 1 Rings (e.g., "Metformin 500mg" — 15m before Breakfast)          │
+│  Step 1 Rings (User-entered prescription item & timing)                 │
 │  Full-screen alert wakes phone & speaks reminder aloud                  │
 └───────────────────────────────┬─────────────────────────────────────────┘
                                 │
@@ -109,158 +138,136 @@ Add proven daily schedules in one tap without overwriting existing reminders (du
              │                  │                  │
              ▼                  ▼                  ▼
    Logs "DONE" & starts   Rings again after   Picks quick reason
-   30-minute countdown    chosen snooze min   & logs "SKIPPED"
+   configured wait time   chosen snooze min   & logs "SKIPPED"
              │                                     │
              ▼                                     ▼
-   Step 2 ("Insulin Dose")              Step 2 auto-pauses safely
-   rings automatically                  (optional "Run Anyway" button)
+   Step 2 rings after                   Step 2 auto-pauses safely
+   your chosen interval                 ("Run Anyway" requires explicit
+                                         safety warning confirmation)
                                                    │
                                                    ▼
-                                        Sends quiet alert to Family
-                                        Care Circle with skip reason
-```
-
-### 2. Two-Account Family Care Circle Sync Flow
-
-```text
-┌───────────────────────────────────┐     ┌───────────────────────────────────┐
-│   PATIENT PHONE (Google Acct A)   │     │  CAREGIVER PHONE (Google Acct B)  │
-│                                   │     │                                   │
-│  1. Opens Settings -> Care Circle │     │  2. Signs in with OWN Google acct │
-│  2. Shares 6-character code       │────►│  3. Picks Caregiver Mode          │
-│     (e.g., MC4K9P)                │     │  4. Enters 6-character code       │
-└─────────────────┬─────────────────┘     └─────────────────┬─────────────────┘
-                  │                                         │
-                  │   Live completions, streaks,            │
-                  │   skipped/missed alerts & reasons       │
-                  ├────────────────────────────────────────►│
-                  │                                         │
-                  │   Remote routine edits, shared meal     │
-                  │   times, pause toggle & Family Notes    │
-                  │◄────────────────────────────────────────┤
-                  ▼                                         ▼
-        Alarms reschedule locally               Overview, Alerts, Routines
-        & Family Note banner appears            & Doctor PDF stay in sync
+                                        Sends real-time Push Alert to
+                                        approved Family Caregivers
 ```
 
 ---
 
 ## How to Use MemoCare
 
-### 1. Getting Started
-
-1. **Sign in with Google:** Open MemoCare and tap **Continue with Google**.
-2. **Choose Your Role:**
-   - Choose **Patient Mode** (*"I'm tracking my own daily care"*) if this phone belongs to the person taking the medications or following the routines.
-   - Choose **Caregiver Mode** (*"I'm caring for a loved one"*) if this phone belongs to a family member or helper monitoring a loved one.
-   - You can switch modes anytime in **Settings**.
-
----
-
-### 2. Using Patient Mode
-
-#### Step 1: Complete Quick Setup
-- Enter your display name and optional phone number (enables one-tap calling from connected family caregivers).
-- Pick your preferred **Appearance** (*Light*, *Night*, or *Contrast*), **Text Size** (*Medium*, *Large*, or *XL*), and usual **Breakfast, Lunch, and Dinner** times.
-
-#### Step 2: Add Routines or Care Packs
-- Open the **Routines** tab:
-  - Switch to **Care Packs** to add *Diabetic Daily Care*, *Blood Pressure Routine*, *School Morning Chain*, or *Daily Hydration* in one tap.
-  - Or tap **New** (or the **Add** button on Today) to use the 3-step Reminder Builder:
-    1. **What:** Enter the name, pick a category (*Medical*, *Meal*, *Hydration*, *Lifestyle*, *Kids*), and add an optional dosage note.
-    2. **When:** Choose **At a Specific Time**, **Around a Daily Routine**, or **After Another Task** (to chain a follow-up step).
-    3. **Review:** Select repeat days (*Every Day*, *Weekdays*, *Weekends*, or specific days), check the plain-English summary, and tap **Save Reminder**.
-- On any existing routine card, tap **Add Next Step** to quickly chain a follow-up reminder after it.
-
-#### Step 3: Follow Your Day on the Today Tab
-- Your most urgent reminder appears in the **Up Next** spotlight card. Tap the speaker icon to hear it read aloud, or tap **Mark Done**, **Snooze**, or **Skip**.
-- If your schedule shifts on a given day, tap **Just Happened?** and select the meal or event (e.g., **Breakfast Now**) to automatically adjust all linked reminders for today.
-- If a family caregiver sends you a **Gentle Note**, it appears as a warm card at the top of Today—tap the speaker icon to listen or **Got it** to dismiss.
-
-#### Step 4: Verify Alarm Reliability
-- Go to **Settings → Alarm Reliability Checklist** and ensure all five checks show **Ready**:
-  1. **Notifications**
-  2. **Exact Alarm Timing**
-  3. **Full-Screen Lock Alerts**
-  4. **Display Over Other Apps**
-  5. **Unrestricted Battery**
-- Tap **Preview Alert Screen & Voice** to safely test how a full-screen spoken reminder looks and sounds without affecting your care log.
-
-#### Step 5: Track Progress & Share with Your Doctor
-- Open the **Log** tab to view your adherence ring, check-in streak, and **Breakdown by Reminder**.
-- Tap **Doctor PDF** to generate and share a formatted report, or tap **Share Summary** to send a quick text update to family.
-
----
-
-### 3. Using Caregiver Mode & Pairing a Care Circle
+### 1. Caregiver-First Family Setup (Recommended)
 
 > [!IMPORTANT]
-> **Two-Account Rule:** A Care Circle links a **Patient's Google account** with a **Caregiver's separate Google account**. Entering your own Patient Care Circle code while signed into the same Google account is blocked by design to keep roles and sync data clean. If you want to try both Patient Mode and Caregiver Mode yourself, sign out and sign in with a **second Google account** before joining the code.
+> **Two-Account Rule:** A Care Circle links a **Patient's Google account** with a **Caregiver's separate Google account**. Entering your own Patient code on the same Google account is blocked by design so patient and caregiver data stay cleanly separated.
 
-#### Step 1: Get the 6-Character Code from the Patient's Phone
-1. On the **Patient's phone**, open **Settings → Care Circle & Family Sync**.
-2. Tap **Copy** or **Share** to send the **6-character code** (for example, `MC4K9P`) to the caregiver.
-3. *(Optional)* Fill in the patient's name and phone number and tap **Save Care Circle Profile** so the caregiver can use one-tap calling.
+1. **On the Caregiver's phone:** Sign in with Google and select **Caregiver Mode** (*"I'm caring for a loved one"*).
+2. Tap **Set Up a Loved One's Care Circle** to launch the 2-step Caregiver Setup Wizard:
+   - **Step 1:** Enter your loved one's name, add their daily reminders directly from their prescription (with dose notes and meal/clock timing), and confirm the prescription accuracy checkbox.
+   - **Step 2:** Tap **Send via WhatsApp**, **Send via SMS**, **More Share Options**, or copy the **6-character code** fallback. Each invite link includes a Google Play install link, a direct `memocare://join` deep link, and the 6-character code, and expires automatically after **72 hours**.
+3. **On the Patient's phone:**
+   - Tap the invite link to install and open MemoCare (or open MemoCare and enter the 6-character code).
+   - Sign in with the **patient's own Google account**.
+   - Review the **Consent & Privacy Summary** showing exactly what is shared and toggle any drafted reminders on or off.
+   - Tap **Approve & Start** to activate the Care Circle and schedule local alarms immediately.
 
-#### Step 2: Connect from the Caregiver's Phone
-1. On the **Caregiver's phone**, sign in with the **caregiver's own Google account**.
-2. Choose **Caregiver Mode** (or open **Settings → Switch to Caregiver Mode**).
-3. Enter the **6-character Care Circle code** and tap **Connect to Care Circle**.
-4. Caring for more than one loved one? Tap the **Add Person** icon in the Overview header (or **Connect Another Loved One** in **Log & More**) to link additional Care Circles.
+---
 
-#### Step 3: Monitor & Support Remotely
-- **Overview Tab:** Check today's adherence ring, Last Active status, full schedule timeline, and urgent unread alert banners. Use **Call**, **Send Note**, or **Pause Today's Reminders** in one tap.
-- **Alerts Tab:** Review only skipped and missed doses with timestamps and skip reasons. Tap **Call**, **Note**, **Reviewed**, or **Mark all read**.
-- **Routines Tab:** Tap **Add** to create remote routines or chained follow-ups, edit or toggle existing steps, tap **Breakfast / Lunch / Dinner** chips to update shared meal times, or apply **Quick Care Packs**.
-- **Log & More Tab:** Export **Doctor PDF** reports, toggle **Background Alert Checks (15 min)** so you are notified even when MemoCare is closed, customize your theme and text size, or leave a Care Circle at any time.
+### 2. Short Patient-First Setup
+
+Prefer to set up on the patient's phone first?
+
+1. Sign in with Google and select **Patient Mode**.
+2. **Step 1 (One Action):** Either enter a 6-character family code from your caregiver *or* add your first reminder right away with large, simple inputs.
+3. **Step 2 (Guided Alarm Check):** Walk through the one-at-a-time permission guide and run the **5-Second Test Alert** to confirm alarms wake and speak aloud reliably.
+4. *(Later, whenever you want)* Invite family caregivers from **Settings → Care Circle & Family Sync** via WhatsApp, SMS, or 6-character code. When a caregiver submits a code, you receive a **Pending Caregiver Request** card on **Today** and in **Settings** to explicitly **Approve** or **Decline** their access.
+
+---
+
+### 3. Guided Alarm Permissions & 5-Second Test Alert
+
+MemoCare never bombards you with unexplained Android permission popups on launch. Instead, **Guided Alarm Setup** (shown during onboarding and anytime under **Settings → Alarm Reliability Checklist**) checks each Play-compliant permission one at a time with a plain-English reason:
+
+1. **Notifications** — Needed to ring alarms and display medication alerts.
+2. **Exact Alarm Timing** — Keeps time-sensitive reminders punctual instead of delayed by system batching.
+3. **Full-Screen Lock Alerts** — Wakes the lock screen with large Done / Snooze / Skip buttons.
+4. **Unrestricted Battery** — Prevents the phone from silencing alarms while asleep.
+5. **5-Second Test Alert** — Fires a real, safe practice alarm so you can see and hear it work before relying on it (never added to your medical Care Log).
+
+If critical permissions are still missing, MemoCare displays a clear **Alarms May Not Ring** warning banner on the Today screen until resolved.
+
+---
+
+### 4. Daily Use in Patient Mode
+
+- **Today Tab:** Act on the **Up Next** spotlight card (**Mark Done**, **Snooze**, **Skip**, or **Read Aloud**), tap **Just Happened?** when meals run early or late, review pending caregiver approval requests, or listen to incoming **Gentle Family Notes**.
+- **Routines Tab:** Build custom fixed, meal-anchored, or chained reminders, or open **Routine Templates** to fill in a prescription-safe schedule.
+- **Log Tab:** Track adherence streaks, filter by **7 Days**, **30 Days**, or **All Time**, and export a **Doctor PDF** or text summary.
+- **Settings Tab:** Customize theme (*Warm Light*, *Warm Night*, *High Contrast*), text size (*Medium*, *Large*, *XL*), spoken voice pace, meal times, Care Circle sharing/revocation, and Alarm Reliability checks.
+
+---
+
+### 5. Monitoring & Remote Care in Caregiver Mode
+
+- **Overview Tab:** See **Last Synced** timing, live adherence (`—` if unsynced or empty—never a misleading `100%`), offline/stale warnings, today's schedule, and one-tap **Call**, **Send Note**, and **Pause Today's Reminders** actions.
+- **Alerts Tab:** View only skipped and missed reminders with timestamps and skip reasons; tap **Call**, **Note**, **Reviewed**, or **Mark all read**.
+- **Routines Tab:** Add, edit, toggle, or remove reminders, update shared meal times, or add prescription-confirmed routine templates remotely.
+- **Log & More Tab:** Export **Doctor PDF** adherence reports, manage background alert checks, customize display comfort, connect additional loved ones, or leave a Care Circle.
 
 ---
 
 ## Accessibility & Comfort
 
-MemoCare is designed from the ground up for effortless readability and calm interaction:
-
-- **Three Calm Themes:** Switch anytime between **Warm Light**, **Warm Night** (low-glare dark theme), and **High Contrast** (crisp borders and maximum legibility).
-- **Adaptive Text Sizes:** Choose **Medium**, **Large**, or **XL** text size. Action buttons across the entire app automatically fit their labels cleanly onto a single line without awkward wrapping.
-- **Spoken Voice Assistance:** Optional **Read Alerts Aloud** with a **Slow & Clear Voice** pace for full-screen alerts, Today spotlight cards, and incoming Family Notes.
-- **Accessible Touch Targets:** Every primary button, chip, and control is sized for comfortable tapping, with a built-in **Caregiver Guide** accessible from Settings and Routines.
+- **Three Calm Themes:** **Warm Light**, **Warm Night** (low-glare dark mode), and **High Contrast** (crisp outlines and maximum legibility).
+- **Adaptive Text Sizes (Medium, Large, XL):** Primary action buttons automatically fit cleanly onto a single line without awkward wrapping or clipping at any text scale.
+- **Spoken Voice Assistance:** Optional **Read Alerts Aloud** with a **Slow & Clear Voice** pace for full-screen alerts, Today cards, and Family Notes.
+- **Accessible Touch Targets & Screen Reader Support:** Generous 48dp+ touch targets and descriptive labels throughout Patient and Caregiver modes.
 
 ---
 
-## MemoCare Gold
+## Pricing: Always Free vs. MemoCare Gold
 
-MemoCare is **100% ad-free**. An optional **MemoCare Gold** subscription is available through Google Play:
+MemoCare is **100% ad-free** and states all pricing, renewal terms, and free guarantees clearly *before* any trial begins:
 
-- **30-Day Free Trial** — No charge today; cancel anytime in Google Play Subscriptions at least 24 hours before renewal.
-- **$4.99 / month** after the trial period.
-- Supports unlimited chained routines, full-screen spoken alerts, doctor-ready adherence PDFs, and ongoing ad-free development.
+### Always Free Forever (On-Device Patient Care)
+- Unlimited local medication & routine reminders (fixed, meal-anchored, and chained)
+- Exact alarms, full-screen spoken alerts, voice read-aloud, and Guided Alarm Checks
+- Full offline reliability, reboot & timezone alarm recovery, and on-device Care Log
+- **Alarm Safety Promise:** Existing patient alarms **never stop** when a trial ends or without clear advance notice.
+
+### MemoCare Gold (30-Day Free Trial, then $4.99 / month via Google Play)
+Covers ongoing cloud infrastructure and family coordination services after your 30-day free trial:
+- Instant Cloud Push Alerts for family caregivers on skipped or missed reminders
+- Multi-patient real-time Care Circle sync and remote routine editing
+- Doctor-ready adherence PDF exports and gentle family notes
+- Cancel anytime in Google Play Subscriptions at least 24 hours before renewal; no charge during the 30-day trial.
 
 ---
 
 ## Privacy, Security & Permissions
 
 ### How Your Data Is Protected
-- **Private Google Sign-In:** Every Care Circle requires authenticated Google Sign-In—anonymous or public access is never permitted.
-- **Strict Care Circle Isolation:** Only the patient and explicitly paired family caregivers who joined with an active 6-character code can view or help manage that circle's routines, logs, and alerts.
-- **Full Patient Control:** From **Settings → Care Circle & Family Sync**, the patient can tap **Generate New Code** at any time (invalidating the old invite code immediately) or tap **Remove** next to any connected caregiver to revoke access instantly.
-- **Zero Ads:** MemoCare contains no advertising SDKs and never sells health routine data.
+- **Consent-First Pairing:** Caregivers can never join a patient's Care Circle without the patient's explicit approval (either approving a caregiver-first draft invite or approving a caregiver's join request).
+- **Expiring, Rate-Limited Invites:** All invite links and 6-character codes expire after **72 hours**, caregiver-first drafts are single-use, and repeated invalid code attempts are rate-limited automatically.
+- **Instant Revocation:** Removing a caregiver in **Settings → Care Circle & Family Sync** immediately revokes their read and write access across the circle, live status, reminders, logs, alerts, and notes.
+- **Privacy-Safe Analytics (Zero Health Data):** Basic onboarding and reliability metrics (such as role chosen, test alert completed, pairing completed, and retention) use a strict non-PHI allowlist. **Medicine names, dosages, notes, skip reasons, and personal health details are never sent to analytics.**
+- **Zero Ads & No Data Selling:** MemoCare contains no advertising SDKs and never sells health or family data.
 
-### Android Permissions Used & Why
+### Google Play–Compliant Android Permissions
 
 | Permission | Purpose |
 | :--- | :--- |
-| **Notifications** (`POST_NOTIFICATIONS`) | Displays medication reminders, follow-up alerts, and caregiver missed/skipped notifications. |
-| **Exact Alarms** (`SCHEDULE_EXACT_ALARM` / `USE_EXACT_ALARM`) | Ensures time-sensitive medications ring on time rather than being delayed by system batching. |
-| **Full-Screen Alerts** (`USE_FULL_SCREEN_INTENT`) | Shows the high-contrast spoken takeover screen even when the phone is locked. |
-| **Display Over Other Apps** (`SYSTEM_ALERT_WINDOW`) | Helps critical medication alarms appear reliably over other open apps on Android devices. |
+| **Notifications** (`POST_NOTIFICATIONS`) | Displays medication reminders, follow-up alerts, and real-time caregiver push notifications. Requested during Guided Alarm Setup—never unexpectedly on first launch. |
+| **Exact Alarms** (`SCHEDULE_EXACT_ALARM`) | Ensures time-sensitive medications ring on time rather than being delayed by system batching (user-granted via Android Settings). |
+| **Full-Screen Alerts** (`USE_FULL_SCREEN_INTENT`) | Shows the high-contrast spoken alert screen when the phone is locked. |
 | **Boot & Wake Lock** (`RECEIVE_BOOT_COMPLETED` / `WAKE_LOCK`) | Automatically restores scheduled alarms after a phone restart or timezone change. |
-| **Network Access** (`INTERNET` / `ACCESS_NETWORK_STATE`) | Syncs live Care Circle updates, family notes, and caregiver alerts across connected devices. |
+| **Network Access** (`INTERNET` / `ACCESS_NETWORK_STATE`) | Syncs live Care Circle updates, family notes, and caregiver push alerts while keeping core alarms 100% functional offline. |
+
+*(MemoCare intentionally avoids Play-restricted permissions such as `USE_EXACT_ALARM` and `SYSTEM_ALERT_WINDOW`.)*
 
 ---
 
 ## Medical Disclaimer & License
 
-> **Medical Disclaimer:** MemoCare is a personal organization and family communication tool designed to help users remember daily routines and track adherence history. It does not provide medical advice, diagnosis, or treatment. Always consult a qualified healthcare professional before changing any medication schedule or dosage.
+> **Medical Disclaimer:** MemoCare is a personal organization and family communication tool designed to help users remember daily routines and track adherence history. It does not provide medical advice, diagnosis, or treatment, and does not supply preset medication regimens. Always enter and confirm medication names, dosages, and timings directly from your prescription and consult a qualified healthcare professional before making medical changes.
 
 ### License
 

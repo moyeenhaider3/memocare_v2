@@ -137,7 +137,7 @@ class CareCircleSyncManager(
             val done = active.count { it.lastAction == "DONE" }
             val skipped = active.count { it.lastAction == "SKIPPED" }
             val missed = active.count { it.lastAction == "MISSED" }
-            val adherence = if (active.isEmpty()) 100 else ((done * 100) / active.size).coerceIn(0, 100)
+            val adherence = if (active.isEmpty()) -1 else ((done * 100) / active.size).coerceIn(0, 100)
             val paused = prefs.getString("paused_for_date_ymd", "") == TimeFormatters.todayYmd()
             val patientName = prefs.getString("user_name", "").orEmpty().ifBlank { firestoreRepo.currentDisplayName() }
 

@@ -7,6 +7,7 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.ServerTimestamp
 import java.security.SecureRandom
+import java.util.Date
 
 object CareCircleConstants {
     const val ROLE_PATIENT = "patient"
@@ -15,6 +16,15 @@ object CareCircleConstants {
 
     const val ALERT_SKIPPED = "SKIPPED"
     const val ALERT_MISSED = "MISSED"
+
+    const val INVITE_DIR_PATIENT_TO_CAREGIVER = "patient_to_caregiver"
+    const val INVITE_DIR_CAREGIVER_TO_PATIENT = "caregiver_to_patient"
+
+    const val JOIN_STATUS_PENDING = "PENDING"
+    const val JOIN_STATUS_APPROVED = "APPROVED"
+    const val JOIN_STATUS_DECLINED = "DECLINED"
+
+    const val INVITE_TTL_MILLIS = 72L * 60L * 60L * 1000L // 72 hours
 
     // Excludes ambiguous O, I, 0, 1 while matching ^[A-Z2-9]{6}$ in firestore.rules
     private const val CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -35,6 +45,8 @@ object CareCircleConstants {
     fun isValidInviteCode(code: String): Boolean {
         return code.length == 6 && code.all { it in 'A'..'Z' || it in '2'..'9' }
     }
+
+    fun defaultInviteExpiry(): Timestamp = Timestamp(Date(System.currentTimeMillis() + INVITE_TTL_MILLIS))
 
     fun encodeAnchorType(anchorEvent: String, direction: String, repeatDays: String): String {
         val cleanEvent = anchorEvent.ifBlank { "None" }.take(10)
@@ -69,6 +81,8 @@ data class UserProfile(
     val activeCircleId: String = "",
     val phoneNumber: String = "",
     val backgroundAlertsEnabled: Boolean = true,
+    val subscriptionTier: String = "trial",
+    val trialEndsAtMillis: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
@@ -81,9 +95,55 @@ data class UserProfile(
         "activeCircleId" to activeCircleId.take(128),
         "phoneNumber" to phoneNumber.take(32),
         "backgroundAlertsEnabled" to backgroundAlertsEnabled,
+        "subscriptionTier" to subscriptionTier.takeIf { it in listOf("free", "trial", "gold") }.orEmpty().ifBlank { "trial" },
+        "trialEndsAtMillis" to trialEndsAtMillis.coerceAtLeast(0L),
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp()
     )
+}
+
+/**
+ * A caregiver-drafted starter reminder stored inside a caregiver-first invite until the
+ * patient reviews and explicitly approves it.
+ */
+data class DraftReminderItem(
+    val draftId: String = "",
+    val title: String = "",
+    val category: String = "Medical",
+    val anchorEvent: String = "None",
+    val anchorTime: String = "08:00",
+    val direction: String = "Fixed",
+    val offsetMinutes: Int = 0,
+    val notes: String = "",
+    val repeatDays: String = "1,2,3,4,5,6,7",
+    val selectedForApproval: Boolean = true
+) {
+    fun toMap(): Map<String, Any> = mapOf(
+        "draftId" to draftId.take(64),
+        "title" to title.trim().take(120),
+        "category" to category.ifBlank { "Medical" }.take(40),
+        "anchorEvent" to anchorEvent.ifBlank { "None" }.take(20),
+        "anchorTime" to anchorTime.ifBlank { "08:00" }.take(16),
+        "direction" to direction.ifBlank { "Fixed" }.take(12),
+        "offsetMinutes" to offsetMinutes.coerceIn(0, 1440),
+        "notes" to notes.trim().take(240),
+        "repeatDays" to repeatDays.ifBlank { "1,2,3,4,5,6,7" }.take(24)
+    )
+
+    companion object {
+        fun fromMap(map: Map<*, *>): DraftReminderItem = DraftReminderItem(
+            draftId = (map["draftId"] as? String).orEmpty(),
+            title = (map["title"] as? String).orEmpty(),
+            category = (map["category"] as? String).orEmpty().ifBlank { "Medical" },
+            anchorEvent = (map["anchorEvent"] as? String).orEmpty().ifBlank { "None" },
+            anchorTime = (map["anchorTime"] as? String).orEmpty().ifBlank { "08:00" },
+            direction = (map["direction"] as? String).orEmpty().ifBlank { "Fixed" },
+            offsetMinutes = ((map["offsetMinutes"] as? Number)?.toInt() ?: 0).coerceIn(0, 1440),
+            notes = (map["notes"] as? String).orEmpty(),
+            repeatDays = (map["repeatDays"] as? String).orEmpty().ifBlank { "1,2,3,4,5,6,7" },
+            selectedForApproval = true
+        )
+    }
 }
 
 @Keep
@@ -94,18 +154,90 @@ data class CircleInvite(
     val circleId: String = "",
     val patientUid: String = "",
     val patientName: String = "",
+    val direction: String = CareCircleConstants.INVITE_DIR_PATIENT_TO_CAREGIVER,
+    val caregiverUid: String = "",
+    val caregiverName: String = "",
+    val draftReminders: List<Map<String, Any>> = emptyList(),
     val active: Boolean = true,
-    @ServerTimestamp val createdAt: Timestamp? = null
+    val consumed: Boolean = false,
+    val claimedByPatientUid: String = "",
+    val claimedCircleId: String = "",
+    val expiresAt: Timestamp? = null,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
-    fun toCreateMap(): Map<String, Any> = mapOf(
+    fun parsedDraftReminders(): List<DraftReminderItem> =
+        draftReminders.map { DraftReminderItem.fromMap(it) }.filter { it.title.isNotBlank() }
+
+    fun isExpired(nowMillis: Long = System.currentTimeMillis()): Boolean {
+        val exp = expiresAt ?: return false
+        return exp.toDate().time <= nowMillis
+    }
+
+    fun toPatientInviteCreateMap(): Map<String, Any> = mapOf(
         "code" to code,
         "circleId" to circleId,
         "patientUid" to patientUid,
         "patientName" to patientName.ifBlank { "Loved One" }.take(100),
+        "direction" to CareCircleConstants.INVITE_DIR_PATIENT_TO_CAREGIVER,
         "active" to active,
+        "consumed" to false,
+        "expiresAt" to (expiresAt ?: CareCircleConstants.defaultInviteExpiry()),
         "createdAt" to FieldValue.serverTimestamp()
     )
+
+    fun toCaregiverDraftCreateMap(): Map<String, Any> = mapOf(
+        "code" to code,
+        "direction" to CareCircleConstants.INVITE_DIR_CAREGIVER_TO_PATIENT,
+        "caregiverUid" to caregiverUid,
+        "caregiverName" to caregiverName.ifBlank { "Family Caregiver" }.take(100),
+        "patientName" to patientName.ifBlank { "Loved One" }.take(100),
+        "draftReminders" to draftReminders.take(20),
+        "active" to true,
+        "consumed" to false,
+        "claimedByPatientUid" to "",
+        "claimedCircleId" to "",
+        "expiresAt" to (expiresAt ?: CareCircleConstants.defaultInviteExpiry()),
+        "createdAt" to FieldValue.serverTimestamp(),
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
 }
+
+@Keep
+@IgnoreExtraProperties
+data class JoinRequest(
+    @DocumentId val id: String = "",
+    val circleId: String = "",
+    val caregiverUid: String = "",
+    val caregiverName: String = "",
+    val caregiverEmail: String = "",
+    val inviteCode: String = "",
+    val status: String = CareCircleConstants.JOIN_STATUS_PENDING,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun toCreateMap(): Map<String, Any> = mapOf(
+        "circleId" to circleId,
+        "caregiverUid" to caregiverUid,
+        "caregiverName" to caregiverName.ifBlank { "Family Caregiver" }.take(100),
+        "caregiverEmail" to caregiverEmail.take(160),
+        "inviteCode" to inviteCode,
+        "status" to CareCircleConstants.JOIN_STATUS_PENDING,
+        "createdAt" to FieldValue.serverTimestamp(),
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
+}
+
+@Keep
+@IgnoreExtraProperties
+data class InviteRateLimit(
+    @DocumentId val id: String = "",
+    val uid: String = "",
+    val failedCount: Int = 0,
+    val windowStartedAt: Timestamp? = null,
+    val lockedUntil: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
 
 @Keep
 @IgnoreExtraProperties
@@ -191,7 +323,7 @@ data class LiveSyncSnapshot(
     val doneTodayCount: Int = 0,
     val skippedTodayCount: Int = 0,
     val missedTodayCount: Int = 0,
-    val adherencePercent: Int = 0,
+    val adherencePercent: Int = -1,
     val remindersPaused: Boolean = false,
     val nextReminderTitle: String = "",
     val nextReminderTimeLabel: String = "",
@@ -209,7 +341,7 @@ data class LiveSyncSnapshot(
         "doneTodayCount" to doneTodayCount.coerceIn(0, 200),
         "skippedTodayCount" to skippedTodayCount.coerceIn(0, 200),
         "missedTodayCount" to missedTodayCount.coerceIn(0, 200),
-        "adherencePercent" to adherencePercent.coerceIn(0, 100),
+        "adherencePercent" to adherencePercent.coerceIn(-1, 100),
         "remindersPaused" to remindersPaused,
         "nextReminderTitle" to nextReminderTitle.take(120),
         "nextReminderTimeLabel" to nextReminderTimeLabel.take(40),

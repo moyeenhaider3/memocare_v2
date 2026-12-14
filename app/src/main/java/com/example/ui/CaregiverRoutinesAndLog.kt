@@ -26,9 +26,13 @@ import com.example.firebase.CareCircleConstants
 import com.example.firebase.SyncedReminder
 import com.example.ui.components.AutoFitCtaText
 import com.example.ui.components.CareCard
+import com.example.ui.components.ConfirmedTemplateStep
 import com.example.ui.components.CtaButtonContent
 import com.example.ui.components.CtaButtonDefaults
 import com.example.ui.components.CtaTextTier
+import com.example.ui.components.PrescriptionTemplateDialog
+import com.example.ui.components.RoutineTemplateDefinition
+import com.example.ui.components.SafeRoutineTemplates
 import com.example.ui.components.StatusPill
 import com.example.ui.components.categoryIcon
 import com.example.ui.components.categoryTint
@@ -57,7 +61,7 @@ fun CaregiverRoutinesTab(
     ) -> Unit,
     onToggleActive: (SyncedReminder, Boolean) -> Unit,
     onDeleteReminder: (SyncedReminder) -> Unit,
-    onInstallCarePack: (String) -> Unit,
+    onInstallConfirmedTemplate: (List<ConfirmedTemplateStep>, String) -> Unit,
     onUpdateMealTimes: (Int, Int, Int, Int, Int, Int) -> Unit
 ) {
     val careColors = LocalMemoCareColors.current
@@ -67,6 +71,7 @@ fun CaregiverRoutinesTab(
     var editingReminder by remember { mutableStateOf<SyncedReminder?>(null) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var deletingReminder by remember { mutableStateOf<SyncedReminder?>(null) }
+    var activeTemplate by remember { mutableStateOf<RoutineTemplateDefinition?>(null) }
 
     val anchors = remember(state.reminders) { state.reminders.filter { it.anchor } }
     val childrenByParent = remember(state.reminders) {
@@ -173,11 +178,11 @@ fun CaregiverRoutinesTab(
             }
         }
 
-        // Quick 1-Tap Care Packs
+        // Prescription-Free Routine Templates
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Quick Care Packs",
+                    text = "Routine Templates (Enter From Prescription)",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -185,21 +190,13 @@ fun CaregiverRoutinesTab(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    AssistChip(
-                        onClick = { onInstallCarePack("diabetic") },
-                        label = { Text("+ Diabetic Care") },
-                        modifier = Modifier.testTag("caregiver_pack_diabetic")
-                    )
-                    AssistChip(
-                        onClick = { onInstallCarePack("bp") },
-                        label = { Text("+ Blood Pressure") },
-                        modifier = Modifier.testTag("caregiver_pack_bp")
-                    )
-                    AssistChip(
-                        onClick = { onInstallCarePack("hydration") },
-                        label = { Text("+ Hydration") },
-                        modifier = Modifier.testTag("caregiver_pack_hydration")
-                    )
+                    SafeRoutineTemplates.all.forEach { template ->
+                        AssistChip(
+                            onClick = { activeTemplate = template },
+                            label = { Text("+ ${template.title}") },
+                            modifier = Modifier.testTag("caregiver_template_${template.id}")
+                        )
+                    }
                 }
             }
         }
@@ -224,7 +221,7 @@ fun CaregiverRoutinesTab(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Tap Add or install a Care Pack to send routines straight to your loved one's phone.",
+                            text = "Tap Add or choose a Routine Template to enter prescription details and sync directly to your loved one's phone.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = careColors.subtleText
                         )
@@ -272,6 +269,17 @@ fun CaregiverRoutinesTab(
             onDismiss = {
                 showCreateDialog = false
                 editingReminder = null
+            }
+        )
+    }
+
+    activeTemplate?.let { template ->
+        PrescriptionTemplateDialog(
+            template = template,
+            onDismiss = { activeTemplate = null },
+            onConfirmSave = { steps ->
+                onInstallConfirmedTemplate(steps, template.title)
+                activeTemplate = null
             }
         )
     }
@@ -503,7 +511,7 @@ private fun RemoteReminderEditorDialog(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it.take(120) },
-                    label = { Text("Routine Name (e.g. Evening BP Pill)") },
+                    label = { Text("Routine Name (from prescription)") },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier

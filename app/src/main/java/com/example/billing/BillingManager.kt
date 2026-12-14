@@ -1,16 +1,48 @@
 package com.example.billing
 
+import android.app.Activity
 import android.content.Context
 import android.util.Log
+import com.android.billingclient.api.*
+import com.example.analytics.MemoCareAnalytics
+import com.example.analytics.SubscriptionEventType
 import com.example.data.AppDatabase
 import com.example.data.ReminderRepository
-import com.android.billingclient.api.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+
+enum class SubscriptionTier(val wireValue: String) {
+    TRIAL("trial"),
+    GOLD("gold"),
+    FREE("free")
+}
+
+data class BillingEntitlementState(
+    val tier: SubscriptionTier = SubscriptionTier.TRIAL,
+    val isSubscribed: Boolean = false,
+    val trialStartedAtMillis: Long = 0L,
+    val trialEndsAtMillis: Long = 0L,
+    val daysRemainingInTrial: Int = 30,
+    val localizedRecurringPrice: String = "$4.99 / month",
+    val billingAvailable: Boolean = false,
+    val statusMessage: String? = null
+) {
+    /** Cloud-costly features (Cloud Function push dispatches, multi-patient cloud tools) are unlocked during 30-day trial or Gold. */
+    val hasCloudGoldAccess: Boolean
+        get() = isSubscribed || tier == SubscriptionTier.GOLD || (tier == SubscriptionTier.TRIAL && daysRemainingInTrial > 0)
+
+    /** True during the final 7 days of the free trial to give clear advance notice. */
+    val isTrialEndingSoon: Boolean
+        get() = !isSubscribed && tier == SubscriptionTier.TRIAL && daysRemainingInTrial in 1..7
+
+    val isTrialExpired: Boolean
+        get() = !isSubscribed && tier == SubscriptionTier.FREE
+}
 
 class BillingManager private constructor(private val context: Context) {
 
@@ -23,35 +55,95 @@ class BillingManager private constructor(private val context: Context) {
     private val _productDetails = MutableStateFlow<ProductDetails?>(null)
     val productDetails: StateFlow<ProductDetails?> = _productDetails.asStateFlow()
 
+    private val _entitlement = MutableStateFlow(BillingEntitlementState())
+    val entitlement: StateFlow<BillingEntitlementState> = _entitlement.asStateFlow()
+
     private var billingClient: BillingClient? = null
-    private val coroutineScope = CoroutineScope(Dispatchers.Main)
+    private val coroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     init {
-        // Load initial local status from cache repository 
-        val cached = repository.getPrefBoolean("premium_subscribed", false)
-        _isSubscribed.value = cached
-        Log.d(TAG, "Initialized BillingManager. Cached status: $cached")
-        
+        val now = System.currentTimeMillis()
+        var trialStart = repository.getPrefString(KEY_TRIAL_START_MS, "0").toLongOrNull() ?: 0L
+        if (trialStart <= 0L) {
+            trialStart = now
+            repository.editPrefs { putString(KEY_TRIAL_START_MS, trialStart.toString()) }
+        }
+        val cachedSub = repository.getPrefBoolean("premium_subscribed", false)
+        _isSubscribed.value = cachedSub
+        recomputeEntitlement(isSub = cachedSub, billingReady = false)
         initializeBillingClient()
     }
 
+    private fun recomputeEntitlement(
+        isSub: Boolean = _isSubscribed.value,
+        billingReady: Boolean = _entitlement.value.billingAvailable,
+        message: String? = _entitlement.value.statusMessage
+    ) {
+        val now = System.currentTimeMillis()
+        val trialStart = repository.getPrefString(KEY_TRIAL_START_MS, now.toString()).toLongOrNull() ?: now
+        val trialEnd = trialStart + TRIAL_DURATION_MILLIS
+        val remainingMs = (trialEnd - now).coerceAtLeast(0L)
+        val remainingDays = if (remainingMs == 0L) 0 else ((remainingMs + DAY_MILLIS - 1L) / DAY_MILLIS).toInt()
+
+        val tier = when {
+            isSub -> SubscriptionTier.GOLD
+            remainingDays > 0 -> SubscriptionTier.TRIAL
+            else -> SubscriptionTier.FREE
+        }
+
+        val localizedPrice = extractRecurringPrice(_productDetails.value) ?: DEFAULT_PRICE_DISPLAY
+
+        _entitlement.value = BillingEntitlementState(
+            tier = tier,
+            isSubscribed = isSub,
+            trialStartedAtMillis = trialStart,
+            trialEndsAtMillis = trialEnd,
+            daysRemainingInTrial = remainingDays,
+            localizedRecurringPrice = localizedPrice,
+            billingAvailable = billingReady,
+            statusMessage = message
+        )
+
+        // Sync tier to Firestore so Cloud Functions can enforce trial/Gold push gating
+        coroutineScope.launch(Dispatchers.IO) {
+            if (repository.firestoreRepo.currentUserIdOrNull() != null) {
+                repository.firestoreRepo.updateUserPreferences(
+                    subscriptionTier = tier.wireValue,
+                    trialEndsAtMillis = trialEnd
+                )
+            }
+        }
+    }
+
+    private fun extractRecurringPrice(details: ProductDetails?): String? {
+        val offers = details?.subscriptionOfferDetails ?: return null
+        val phases = offers.flatMap { it.pricingPhases.pricingPhaseList }
+        val paidPhase = phases.lastOrNull { it.priceAmountMicros > 0L } ?: return null
+        val period = when (paidPhase.billingPeriod) {
+            "P1M" -> "month"
+            "P1Y" -> "year"
+            "P1W" -> "week"
+            else -> "billing period"
+        }
+        return "${paidPhase.formattedPrice} / $period"
+    }
+
     private fun initializeBillingClient() {
-        Log.d(TAG, "Initializing Google Play Billing Client...")
         try {
             val pendingPurchasesParams = PendingPurchasesParams.newBuilder()
                 .enableOneTimeProducts()
                 .build()
 
             billingClient = BillingClient.newBuilder(context)
-                .setListener(PurchasesUpdatedListener { billingResult, purchases ->
+                .setListener { billingResult, purchases ->
                     handlePurchasesUpdated(billingResult, purchases)
-                })
+                }
                 .enablePendingPurchases(pendingPurchasesParams)
                 .build()
 
             connectToPlayBilling()
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to initialize BillingClient securely", e)
+            Log.e(TAG, "Failed to initialize BillingClient", e)
         }
     }
 
@@ -59,21 +151,18 @@ class BillingManager private constructor(private val context: Context) {
         try {
             billingClient?.startConnection(object : BillingClientStateListener {
                 override fun onBillingSetupFinished(billingResult: BillingResult) {
-                    try {
-                        if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
-                            Log.d(TAG, "Billing Client Setup Finished successfully.")
-                            querySubscribedPurchases()
-                            queryProductPlans()
-                        } else {
-                            Log.e(TAG, "Billing Client setup failed: ${billingResult.debugMessage}")
-                        }
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Error inside onBillingSetupFinished callback", e)
+                    if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
+                        recomputeEntitlement(billingReady = true)
+                        querySubscribedPurchases()
+                        queryProductPlans()
+                    } else {
+                        Log.w(TAG, "Billing setup failed: ${billingResult.debugMessage}")
+                        recomputeEntitlement(billingReady = false)
                     }
                 }
 
                 override fun onBillingServiceDisconnected() {
-                    Log.w(TAG, "Billing Service is disconnected.")
+                    recomputeEntitlement(billingReady = false)
                 }
             })
         } catch (e: Exception) {
@@ -82,159 +171,157 @@ class BillingManager private constructor(private val context: Context) {
     }
 
     private fun handlePurchasesUpdated(billingResult: BillingResult, purchases: List<Purchase>?) {
-        try {
-            if (billingResult.responseCode == BillingClient.BillingResponseCode.OK && purchases != null) {
-                for (purchase in purchases) {
+        when (billingResult.responseCode) {
+            BillingClient.BillingResponseCode.OK -> {
+                purchases?.forEach { purchase ->
                     if (purchase.purchaseState == Purchase.PurchaseState.PURCHASED) {
                         acknowledgePurchaseIfNeeded(purchase)
                     }
                 }
-            } else if (billingResult.responseCode == BillingClient.BillingResponseCode.USER_CANCELED) {
-                Log.i(TAG, "User canceled the purchase flow.")
-            } else {
-                Log.e(TAG, "Purchase update error: ${billingResult.debugMessage} (Code: ${billingResult.responseCode})")
             }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error handling updated purchases", e)
+            BillingClient.BillingResponseCode.USER_CANCELED -> {
+                recomputeEntitlement(message = "Purchase canceled. Your existing alarms continue working normally.")
+            }
+            else -> {
+                recomputeEntitlement(
+                    message = "Google Play Billing could not complete the request (${billingResult.debugMessage}). Your alarms are unaffected."
+                )
+            }
         }
     }
 
     private fun acknowledgePurchaseIfNeeded(purchase: Purchase) {
-        try {
-            if (!purchase.isAcknowledged) {
-                val acknowledgeParams = AcknowledgePurchaseParams.newBuilder()
-                    .setPurchaseToken(purchase.purchaseToken)
-                    .build()
-
-                billingClient?.acknowledgePurchase(acknowledgeParams) { billingResult ->
-                    try {
-                        if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
-                            Log.d(TAG, "Purchase acknowledged successfully.")
-                            updateSubscriptionState(true)
-                        } else {
-                            Log.e(TAG, "Failed to acknowledge purchase: ${billingResult.debugMessage}")
-                        }
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Error inside acknowledge callback", e)
-                    }
+        if (!purchase.isAcknowledged) {
+            val acknowledgeParams = AcknowledgePurchaseParams.newBuilder()
+                .setPurchaseToken(purchase.purchaseToken)
+                .build()
+            billingClient?.acknowledgePurchase(acknowledgeParams) { billingResult ->
+                if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
+                    updateSubscriptionState(true)
+                    MemoCareAnalytics.trackSubscription(context, SubscriptionEventType.SUBSCRIPTION_ACTIVE)
                 }
-            } else {
-                updateSubscriptionState(true)
             }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error acknowledging purchase", e)
+        } else {
+            updateSubscriptionState(true)
+            MemoCareAnalytics.trackSubscription(context, SubscriptionEventType.SUBSCRIPTION_ACTIVE)
         }
     }
 
-    fun updateSubscriptionState(active: Boolean) {
+    fun updateSubscriptionState(active: Boolean, statusMessage: String? = null) {
         _isSubscribed.value = active
-        // Sync with persisted repo prefs
-        coroutineScope.launch {
-            try {
-                repository.editPrefs {
-                    putBoolean("premium_subscribed", active)
+        repository.editPrefs { putBoolean("premium_subscribed", active) }
+        recomputeEntitlement(isSub = active, message = statusMessage)
+    }
+
+    fun clearStatusMessage() {
+        recomputeEntitlement(message = null)
+    }
+
+    /**
+     * Strictly verifies existing purchases with Google Play Billing; never grants premium
+     * unless an active PURCHASED subscription is confirmed.
+     */
+    fun restorePurchases(onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+        val client = billingClient
+        if (client == null || !client.isReady) {
+            val msg = "Google Play Billing is unavailable right now. Please check your connection and try again."
+            recomputeEntitlement(message = msg)
+            onResult(false, msg)
+            return
+        }
+        val params = QueryPurchasesParams.newBuilder()
+            .setProductType(BillingClient.ProductType.SUBS)
+            .build()
+        client.queryPurchasesAsync(params) { billingResult, purchases ->
+            if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
+                val activeSub = purchases.any { purchase ->
+                    purchase.purchaseState == Purchase.PurchaseState.PURCHASED &&
+                        purchase.products.contains(PRODUCT_PREMIUM_MONTHLY)
                 }
-            } catch (e: Exception) {
-                Log.e(TAG, "Error editing subscription prefs", e)
+                val msg = if (activeSub) {
+                    "MemoCare Gold subscription restored."
+                } else {
+                    "No active MemoCare Gold subscription found on this Google Play account."
+                }
+                updateSubscriptionState(activeSub, msg)
+                onResult(activeSub, msg)
+            } else {
+                val msg = "Could not check Play Store purchases. Please try again."
+                recomputeEntitlement(message = msg)
+                onResult(false, msg)
             }
         }
     }
 
     private fun querySubscribedPurchases() {
-        try {
-            val params = QueryPurchasesParams.newBuilder()
-                .setProductType(BillingClient.ProductType.SUBS)
-                .build()
-
-            billingClient?.queryPurchasesAsync(params) { billingResult, purchases ->
-                try {
-                    if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
-                        val activeSub = purchases?.any { purchase ->
-                            purchase.purchaseState == Purchase.PurchaseState.PURCHASED && 
-                            purchase.products.contains(PRODUCT_PREMIUM_MONTHLY)
-                        } ?: false
-                        updateSubscriptionState(activeSub)
-                        Log.d(TAG, "Active subscription queried: $activeSub")
-                    } else {
-                        Log.e(TAG, "Failed to query purchases: ${billingResult.debugMessage}")
-                    }
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error inside queryPurchasesAsync callback", e)
+        val client = billingClient ?: return
+        val params = QueryPurchasesParams.newBuilder()
+            .setProductType(BillingClient.ProductType.SUBS)
+            .build()
+        client.queryPurchasesAsync(params) { billingResult, purchases ->
+            if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
+                val activeSub = purchases.any { purchase ->
+                    purchase.purchaseState == Purchase.PurchaseState.PURCHASED &&
+                        purchase.products.contains(PRODUCT_PREMIUM_MONTHLY)
                 }
+                updateSubscriptionState(activeSub)
             }
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed querying subscribed purchases async", e)
         }
     }
 
     private fun queryProductPlans() {
-        try {
-            val productList = listOf(
-                QueryProductDetailsParams.Product.newBuilder()
-                    .setProductId(PRODUCT_PREMIUM_MONTHLY)
-                    .setProductType(BillingClient.ProductType.SUBS)
-                    .build()
-            )
-
-            val params = QueryProductDetailsParams.newBuilder()
-                .setProductList(productList)
+        val client = billingClient ?: return
+        val productList = listOf(
+            QueryProductDetailsParams.Product.newBuilder()
+                .setProductId(PRODUCT_PREMIUM_MONTHLY)
+                .setProductType(BillingClient.ProductType.SUBS)
                 .build()
+        )
+        val params = QueryProductDetailsParams.newBuilder()
+            .setProductList(productList)
+            .build()
 
-            billingClient?.queryProductDetailsAsync(params) { billingResult, queryProductDetailsResult ->
-                try {
-                    if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
-                        val premiumDetails = queryProductDetailsResult.productDetailsList
-                            .firstOrNull { it.productId == PRODUCT_PREMIUM_MONTHLY }
-                        _productDetails.value = premiumDetails
-                        Log.d(TAG, "Successfully query ProductDetails: $premiumDetails")
-                    } else {
-                        Log.e(TAG, "Failed querying product details: ${billingResult.debugMessage}")
-                    }
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error inside queryProductDetailsAsync callback", e)
-                }
+        client.queryProductDetailsAsync(params) { billingResult, result ->
+            if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
+                val details = result.productDetailsList.firstOrNull { it.productId == PRODUCT_PREMIUM_MONTHLY }
+                _productDetails.value = details
+                recomputeEntitlement(billingReady = details != null)
             }
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed querying product plans async", e)
         }
     }
 
-    /**
-     * Launches the Google Play billing purchase flow or fires simulator mock fallback if disconnected.
-     */
-    fun purchaseSubscription(activity: android.app.Activity, onSuccessMock: (() -> Unit)? = null) {
+    fun purchaseSubscription(activity: Activity) {
         val details = _productDetails.value
         val client = billingClient
 
         if (client != null && client.isReady && details != null) {
-            // Retrieve subscription offer details token
             val offerToken = details.subscriptionOfferDetails?.firstOrNull()?.offerToken ?: ""
-            val productDetailsParamsList = listOf(
-                BillingFlowParams.ProductDetailsParams.newBuilder()
-                    .setProductDetails(details)
-                    .setOfferToken(offerToken)
-                    .build()
-            )
-
             val flowParams = BillingFlowParams.newBuilder()
-                .setProductDetailsParamsList(productDetailsParamsList)
+                .setProductDetailsParamsList(
+                    listOf(
+                        BillingFlowParams.ProductDetailsParams.newBuilder()
+                            .setProductDetails(details)
+                            .setOfferToken(offerToken)
+                            .build()
+                    )
+                )
                 .build()
-
+            MemoCareAnalytics.trackSubscription(context, SubscriptionEventType.TRIAL_STARTED)
             client.launchBillingFlow(activity, flowParams)
         } else {
-            Log.w(TAG, "Billing Client not connected/ready. Triggering Mock Simulation instead.")
-            // Simulated payment helper flow in sandbox environment
-            coroutineScope.launch {
-                // Instantly unlock Subscribed status in our sandbox repository
-                updateSubscriptionState(true)
-                onSuccessMock?.invoke()
-            }
+            recomputeEntitlement(
+                message = "Google Play checkout is not available on this build yet. Your 30-day free trial and all on-device alarms remain active."
+            )
         }
     }
 
     companion object {
         private const val TAG = "BillingManager"
         const val PRODUCT_PREMIUM_MONTHLY = "sub_premium_monthly"
+        private const val KEY_TRIAL_START_MS = "memocare_trial_start_ms"
+        private const val DAY_MILLIS = 24L * 60L * 60L * 1000L
+        private const val TRIAL_DURATION_MILLIS = 30L * DAY_MILLIS
+        private const val DEFAULT_PRICE_DISPLAY = "$4.99 / month"
 
         @Volatile
         private var INSTANCE: BillingManager? = null
