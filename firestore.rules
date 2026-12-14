@@ -333,23 +333,27 @@ service cloud.firestore {
         && isRecentTimestamp(incoming().updatedAt);
     }
 
+    function isValidCaregiverAlertEntry(entry) {
+      return entry is map
+        && entry.keys().hasOnly(['tier', 'trialEndsAtMillis', 'updatedAtMillis'])
+        && entry.keys().hasAll(['tier', 'trialEndsAtMillis', 'updatedAtMillis'])
+        && entry.tier in ['free', 'trial', 'gold']
+        && entry.trialEndsAtMillis is int && entry.trialEndsAtMillis >= 0
+        && entry.updatedAtMillis is int && entry.updatedAtMillis >= 0;
+    }
+
     function isCaregiverOwnAlertStatusUpdate(circleId) {
       let prevMap = ('caregiverAlertStatus' in existing() && existing().caregiverAlertStatus is map)
         ? existing().caregiverAlertStatus
         : {};
-      let nextMap = incoming().caregiverAlertStatus;
-      let myEntry = nextMap[request.auth.uid];
       return request.auth.uid in existing().caregiverUids
         && affectedKeys().hasOnly(['caregiverAlertStatus', 'updatedAt'])
-        && nextMap is map
-        && nextMap.size() <= 10
-        && nextMap.diff(prevMap).affectedKeys().hasOnly([request.auth.uid])
-        && request.auth.uid in nextMap
-        && myEntry is map
-        && myEntry.keys().hasOnly(['tier', 'trialEndsAtMillis', 'updatedAtMillis'])
-        && myEntry.tier in ['free', 'trial', 'gold']
-        && myEntry.trialEndsAtMillis is int && myEntry.trialEndsAtMillis >= 0
-        && myEntry.updatedAtMillis is int && myEntry.updatedAtMillis >= 0
+        && 'caregiverAlertStatus' in incoming()
+        && incoming().caregiverAlertStatus is map
+        && incoming().caregiverAlertStatus.size() <= 10
+        && incoming().caregiverAlertStatus.diff(prevMap).affectedKeys().hasOnly([request.auth.uid])
+        && request.auth.uid in incoming().caregiverAlertStatus
+        && isValidCaregiverAlertEntry(incoming().caregiverAlertStatus[request.auth.uid])
         && isRecentTimestamp(incoming().updatedAt);
     }
 

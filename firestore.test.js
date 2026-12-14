@@ -1006,6 +1006,16 @@ test("caregiverAlertStatus: joined caregiver updates only own UID entry; tamperi
     })
   );
 
+  // Caregiver CANNOT write incomplete entry missing required fields
+  await assertFails(
+    circleRef(caregiverDb).update({
+      [`caregiverAlertStatus.${CAREGIVER_UID}`]: {
+        tier: "trial",
+      },
+      updatedAt: pastDate(420),
+    })
+  );
+
   // Caregiver CANNOT write invalid tier value
   await assertFails(
     circleRef(caregiverDb).update({
@@ -1071,6 +1081,34 @@ test("caregiverAlertStatus: joined caregiver updates only own UID entry; tamperi
         trialEndsAtMillis: 0,
         updatedAtMillis: Date.now() - 100,
       },
+      updatedAt: pastDate(100),
+    })
+  );
+});
+
+test("legacy care_circles without caregiverAlertStatus allow caregiver meal updates and leaving cleanly", async () => {
+  await seedCircleAndInvite(true);
+  const caregiverDb = testEnv.authenticatedContext(CAREGIVER_UID).firestore();
+  const circleRef = caregiverDb.collection("care_circles").doc(PATIENT_UID);
+
+  await assertSucceeds(
+    circleRef.update({
+      remindersPaused: false,
+      breakfastHour: 7,
+      breakfastMinute: 45,
+      lunchHour: 12,
+      lunchMinute: 30,
+      dinnerHour: 19,
+      dinnerMinute: 15,
+      updatedAt: pastDate(300),
+    })
+  );
+
+  await assertSucceeds(
+    circleRef.update({
+      memberUids: [PATIENT_UID],
+      caregiverUids: [],
+      caregiverNames: {},
       updatedAt: pastDate(100),
     })
   );

@@ -2,7 +2,7 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Signed-in MemoCare user account preferences and active Care Circle role.",
+      "description": "Signed-in MemoCare user account preferences, subscription tier, and active Care Circle role.",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "description": "Firebase Auth UID" },
@@ -12,25 +12,76 @@
         "role": { "type": "string", "enum": ["patient", "caregiver", "unset"] },
         "activeCircleId": { "type": "string", "description": "Selected Care Circle ID" },
         "phoneNumber": { "type": "string", "description": "Optional phone number for 1-tap call" },
-        "backgroundAlertsEnabled": { "type": "boolean", "description": "Whether 15-min caregiver alert checks are enabled" },
+        "backgroundAlertsEnabled": { "type": "boolean", "description": "Whether background/push caregiver alert checks are enabled" },
+        "subscriptionTier": { "type": "string", "enum": ["free", "trial", "gold"] },
+        "trialEndsAtMillis": { "type": "integer" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "displayName", "role", "createdAt", "updatedAt"]
     },
+    "FcmToken": {
+      "title": "FcmToken",
+      "description": "Owner-only FCM device registration token for push alerts.",
+      "type": "object",
+      "properties": {
+        "token": { "type": "string" },
+        "platform": { "type": "string", "enum": ["android"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["token", "platform", "updatedAt"]
+    },
+    "InviteRateLimit": {
+      "title": "InviteRateLimit",
+      "description": "Per-user rate-limiting record for failed invite code attempts.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "failedCount": { "type": "integer" },
+        "windowStartedAt": { "type": "string", "format": "date-time" },
+        "lockedUntil": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "failedCount", "windowStartedAt", "lockedUntil", "updatedAt"]
+    },
     "CircleInvite": {
       "title": "CircleInvite",
-      "description": "6-character invite code mapping to a Patient Care Circle.",
+      "description": "Expiring 6-character invite code supporting both patient-to-caregiver and caregiver-first draft invites.",
       "type": "object",
       "properties": {
         "code": { "type": "string", "description": "6-character uppercase alphanumeric invite code" },
         "circleId": { "type": "string", "description": "Target Care Circle ID (matches patientUid)" },
         "patientUid": { "type": "string", "description": "Owner patient UID" },
         "patientName": { "type": "string", "description": "Loved one display name" },
+        "direction": { "type": "string", "enum": ["patient_to_caregiver", "caregiver_to_patient"] },
+        "caregiverUid": { "type": "string" },
+        "caregiverName": { "type": "string" },
+        "draftReminders": { "type": "array", "items": { "type": "object" } },
         "active": { "type": "boolean", "description": "Whether the invite code is currently redeemable" },
-        "createdAt": { "type": "string", "format": "date-time" }
+        "consumed": { "type": "boolean" },
+        "claimedByPatientUid": { "type": "string" },
+        "claimedCircleId": { "type": "string" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["code", "circleId", "patientUid", "patientName", "active", "createdAt"]
+      "required": ["code", "patientName", "active", "createdAt"]
+    },
+    "JoinRequest": {
+      "title": "JoinRequest",
+      "description": "Pending caregiver join request awaiting explicit patient approval.",
+      "type": "object",
+      "properties": {
+        "circleId": { "type": "string" },
+        "caregiverUid": { "type": "string" },
+        "caregiverName": { "type": "string" },
+        "caregiverEmail": { "type": "string" },
+        "inviteCode": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "DECLINED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["circleId", "caregiverUid", "caregiverName", "inviteCode", "status", "createdAt", "updatedAt"]
     },
     "CareCircle": {
       "title": "CareCircle",
@@ -44,6 +95,10 @@
         "memberUids": { "type": "array", "items": { "type": "string" } },
         "caregiverUids": { "type": "array", "items": { "type": "string" } },
         "caregiverNames": { "type": "object" },
+        "caregiverAlertStatus": {
+          "type": "object",
+          "description": "Map keyed by caregiverUid storing { tier, trialEndsAtMillis, updatedAtMillis } for dual-sided trial notices"
+        },
         "remindersPaused": { "type": "boolean" },
         "breakfastHour": { "type": "integer" },
         "breakfastMinute": { "type": "integer" },
@@ -165,20 +220,48 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["circleId", "memberUids", "senderUid", "senderName", "message", "dismissed", "sentAtMillis", "createdAt"]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Read-only remote app upgrade prompt configuration maintained via Firebase Console or Admin SDK.",
+      "type": "object",
+      "properties": {
+        "latestVersionCode": { "type": "integer" },
+        "latestVersionName": { "type": "string" },
+        "minSupportedVersionCode": { "type": "integer" },
+        "isMajorUpgrade": { "type": "boolean" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "playStoreUrl": { "type": "string" },
+        "ctaText": { "type": "string" },
+        "laterText": { "type": "string" }
+      }
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Private per-user profile and mode settings."
+      "description": "Private per-user profile, mode settings, and subscription tier."
+    },
+    "/users/{userId}/fcm_tokens/{tokenId}": {
+      "schema": { "$ref": "#/entities/FcmToken" },
+      "description": "Owner-only FCM device registration tokens."
+    },
+    "/invite_rate_limits/{userId}": {
+      "schema": { "$ref": "#/entities/InviteRateLimit" },
+      "description": "Per-user invite code rate-limiting state."
     },
     "/circle_invites/{inviteCode}": {
       "schema": { "$ref": "#/entities/CircleInvite" },
-      "description": "Lookup-only 6-character Care Circle invite codes."
+      "description": "Expiring 6-character Care Circle invite codes and caregiver-first drafts."
     },
     "/care_circles/{circleId}": {
       "schema": { "$ref": "#/entities/CareCircle" },
       "description": "Care Circle root document shared by patient and connected caregivers."
+    },
+    "/care_circles/{circleId}/join_requests/{requesterUid}": {
+      "schema": { "$ref": "#/entities/JoinRequest" },
+      "description": "Consent-gated caregiver join requests awaiting patient approval."
     },
     "/care_circles/{circleId}/sync/{docId}": {
       "schema": { "$ref": "#/entities/LiveSyncSnapshot" },
@@ -199,6 +282,10 @@
     "/care_circles/{circleId}/notes/{noteId}": {
       "schema": { "$ref": "#/entities/FamilyNote" },
       "description": "Gentle family check-in notes."
+    },
+    "/app_config/{configId}": {
+      "schema": { "$ref": "#/entities/AppConfig" },
+      "description": "Read-only client upgrade config (docId='android')."
     }
   }
 }

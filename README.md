@@ -5,7 +5,7 @@
 **Calm daily medication & routine companion — built for older adults and connected with family caregivers in real time.**
 
 [![Platform](https://img.shields.io/badge/Platform-Android%207.0%2B-155E63?style=flat-square&logo=android&logoColor=white)](https://developer.android.com)
-[![Version](https://img.shields.io/badge/Version-2.0.7-357A54?style=flat-square)](#)
+[![Version](https://img.shields.io/badge/Version-2.0.8-357A54?style=flat-square)](#)
 [![Experience](https://img.shields.io/badge/Experience-100%25%20Ad--Free-2E6F73?style=flat-square)](#)
 [![Accessibility](https://img.shields.io/badge/Accessibility-Large%20Text%20%26%20Voice-B86B2B?style=flat-square)](#accessibility--comfort)
 [![Care Circle](https://img.shields.io/badge/Family%20Sync-Consent--First%20Care%20Circle-155E63?style=flat-square)](#1-caregiver-first-family-setup-recommended)

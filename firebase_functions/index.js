@@ -6,8 +6,10 @@ const { getMessaging } = require("firebase-admin/messaging");
 
 initializeApp();
 
-// Set your Firestore database ID if using a named database (default: "(default)")
-const DATABASE_ID = process.env.FIRESTORE_DATABASE_ID || "(default)";
+// Matches firestore_database_id in app/src/main/res/values/firebase_applet_config.xml
+const DATABASE_ID =
+  process.env.FIRESTORE_DATABASE_ID ||
+  "ai-studio-android-memocare-15897303-aa15-461f-b3bb-8dda78db3ae0";
 const OFFLINE_THRESHOLD_MS = 6 * 60 * 60 * 1000; // 6 hours
 
 function getDb() {
