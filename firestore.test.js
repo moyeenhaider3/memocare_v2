@@ -627,3 +627,29 @@ test("cold-start get() on non-existent circle & reminder docs succeeds for owner
     })
   );
 });
+
+test("app_config/android allows single-doc get for clients and denies list or writes", async () => {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("app_config").doc("android").set({
+      latestVersionCode: 10,
+      latestVersionName: "2.0.7",
+      minSupportedVersionCode: 9,
+      isMajorUpgrade: false,
+      title: "Update Available",
+      description: "New improvements available.",
+    });
+  });
+
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const patientDb = testEnv.authenticatedContext(PATIENT_UID).firestore();
+
+  await assertSucceeds(unauthDb.collection("app_config").doc("android").get());
+  await assertSucceeds(patientDb.collection("app_config").doc("android").get());
+  await assertFails(patientDb.collection("app_config").get());
+  await assertFails(
+    patientDb.collection("app_config").doc("android").set({ latestVersionCode: 99 })
+  );
+  await assertFails(
+    patientDb.collection("app_config").doc("android").update({ isMajorUpgrade: true })
+  );
+});

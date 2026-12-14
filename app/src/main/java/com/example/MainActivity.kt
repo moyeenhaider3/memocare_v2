@@ -35,6 +35,9 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.data.AppDatabase
 import com.example.data.ReminderRepository
+import com.example.firebase.AppUpgradeConfig
+import com.example.firebase.AppUpgradeDialog
+import com.example.firebase.AppUpgradeManager
 import com.example.firebase.CareCircleConstants
 import com.example.firebase.CareCircleFirestoreRepository
 import com.example.firebase.CaregiverAlertWorker
@@ -153,11 +156,26 @@ class MainActivity : ComponentActivity() {
 
             var themeMode by remember { mutableStateOf(repo.getThemeMode()) }
             var textSizePref by remember { mutableStateOf(repo.getPrefString("text_size", "Large")) }
+            var upgradeConfig by remember { mutableStateOf<AppUpgradeConfig?>(null) }
+            var dismissedOptionalVersion by remember { mutableIntStateOf(-1) }
+
+            LaunchedEffect(Unit) {
+                upgradeConfig = AppUpgradeManager.fetchUpgradeConfig(applicationContext)
+            }
 
             MyApplicationTheme(
                 themeMode = themeMode,
                 textSizePref = textSizePref
             ) {
+                val activeUpgrade = upgradeConfig
+                if (activeUpgrade != null &&
+                    (activeUpgrade.isForceUpgrade || activeUpgrade.latestVersionCode != dismissedOptionalVersion)
+                ) {
+                    AppUpgradeDialog(
+                        config = activeUpgrade,
+                        onDismiss = { dismissedOptionalVersion = activeUpgrade.latestVersionCode }
+                    )
+                }
                 val signedInUser = authUser
                 if (signedInUser == null) {
                     LaunchedEffect(Unit) {

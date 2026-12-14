@@ -485,5 +485,11 @@ service cloud.firestore {
           && (isOwner(circleId) || (resource != null && existing().senderUid == request.auth.uid));
       }
     }
+
+    // ─── /app_config/{configId} ──────────────────────────────────────
+    match /app_config/{configId} {
+      allow get: if true;
+      allow list, create, update, delete: if false;
+    }
   }
 }
