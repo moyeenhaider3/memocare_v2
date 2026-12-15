@@ -1,0 +1,998 @@
+{
+  "app_name": "MemoCare",
+  "generated_at_utc": "2026-12-15T12:26:47Z",
+  "viewport_spec": "412dp x 915dp @ 420dpi (1080x2400px Portrait Phone)",
+  "total_expected": 55,
+  "total_present": 55,
+  "missing_count": 0,
+  "missing_paths": [],
+  "screenshots": [
+    {
+      "id": "d01_01",
+      "path": "01_onboarding_and_auth/01_auth__google_signin__light_md.png",
+      "domain": "01_onboarding_and_auth",
+      "screen": "AuthScreen",
+      "state": "Google Sign-In Welcome",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Both",
+      "marketing_use": [
+        "Landing Page Trust",
+        "Onboarding Flow"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "One-tap Google sign-in \u2014 no complex passwords for older adults or family.",
+      "exists": true,
+      "size_bytes": 184942
+    },
+    {
+      "id": "d01_02",
+      "path": "01_onboarding_and_auth/02_role_selection__default__light_md.png",
+      "domain": "01_onboarding_and_auth",
+      "screen": "RoleSelectionScreen",
+      "state": "Role Chooser (Patient vs Caregiver)",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Both",
+      "marketing_use": [
+        "Landing Page How It Works",
+        "Onboarding Flow"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Choose your role once: large-print calm interface for patients, or remote Care Circle for family.",
+      "exists": true,
+      "size_bytes": 148243
+    },
+    {
+      "id": "d01_03",
+      "path": "01_onboarding_and_auth/03_role_selection__pending_invite_banner__light_md.png",
+      "domain": "01_onboarding_and_auth",
+      "screen": "RoleSelectionScreen",
+      "state": "Pending Family Invite Deep-Link Banner",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Patient",
+      "marketing_use": [
+        "Landing Page Family Setup",
+        "Deep-Link Demo"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Tap a family invite link and MemoCare guides your loved one straight into approval.",
+      "exists": true,
+      "size_bytes": 173424
+    },
+    {
+      "id": "d01_04",
+      "path": "01_onboarding_and_auth/04_patient_onboarding__first_reminder__light_md.png",
+      "domain": "01_onboarding_and_auth",
+      "screen": "OnboardingScreen",
+      "state": "Patient First Reminder Quick-Start",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Patient",
+      "marketing_use": [
+        "Onboarding Flow",
+        "Feature Spotlight"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Set up a daily routine in seconds with large buttons and clear meal-time presets.",
+      "exists": true,
+      "size_bytes": 99681
+    },
+    {
+      "id": "d01_05",
+      "path": "01_onboarding_and_auth/05_guided_permissions__checklist_and_test_alert__light_md.png",
+      "domain": "01_onboarding_and_auth",
+      "screen": "GuidedPermissionsScreen",
+      "state": "Alarm Reliability Checklist & 5-Second Test Alert",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Both",
+      "marketing_use": [
+        "Trust & Reliability Proof",
+        "Landing Page"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Verify exact alarms, battery safety, and full-screen spoken alerts with a 5-second test.",
+      "exists": true,
+      "size_bytes": 142860
+    },
+    {
+      "id": "d01_06",
+      "path": "01_onboarding_and_auth/06_patient_onboarding__enter_family_code__light_md.png",
+      "domain": "01_onboarding_and_auth",
+      "screen": "OnboardingScreen",
+      "state": "Patient Enters 6-Character Family Invite Code",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Patient",
+      "marketing_use": [
+        "Landing Page Family Setup",
+        "Onboarding Flow"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Prefer a simple code over links? Seniors can enter a 6-character family code right in onboarding.",
+      "exists": true,
+      "size_bytes": 84130
+    },
+    {
+      "id": "d02_01",
+      "path": "02_family_pairing/01_caregiver_wizard__step1_draft_reminders__light_md.png",
+      "domain": "02_family_pairing",
+      "screen": "CaregiverSetupWizardScreen",
+      "state": "Step 1 \u2014 Draft Reminders & Prescription Safety Confirmation",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Caregiver",
+      "marketing_use": [
+        "Play Store Feature",
+        "Landing Page Family Setup"
+      ],
+      "play_store_slot": 4,
+      "caption_hook": "Set up routines on your own phone first \u2014 then send one link to your parent.",
+      "exists": true,
+      "size_bytes": 203177
+    },
+    {
+      "id": "d02_02",
+      "path": "02_family_pairing/02_caregiver_wizard__add_draft_dialog__light_md.png",
+      "domain": "02_family_pairing",
+      "screen": "AddDraftReminderDialog",
+      "state": "Add Draft Reminder Modal",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Caregiver",
+      "marketing_use": [
+        "Feature Detail",
+        "QA Reference"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Draft custom routine steps with gentle instructions before inviting your loved one.",
+      "exists": true,
+      "size_bytes": 72602
+    },
+    {
+      "id": "d02_03",
+      "path": "02_family_pairing/03_caregiver_wizard__step2_share_https_link__light_md.png",
+      "domain": "02_family_pairing",
+      "screen": "CaregiverSetupWizardScreen",
+      "state": "Step 2 \u2014 Shareable HTTPS Join Link & 6-Character Code",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Caregiver",
+      "marketing_use": [
+        "Landing Page Family Setup",
+        "Social Carousel"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Share a secure WhatsApp or SMS link \u2014 works even if your parent hasn't installed the app yet.",
+      "exists": true,
+      "size_bytes": 132649
+    },
+    {
+      "id": "d02_04",
+      "path": "02_family_pairing/04_join_circle__code_entry__light_md.png",
+      "domain": "02_family_pairing",
+      "screen": "JoinCareCircleScreen",
+      "state": "Join Circle with 6-Character Code & Pending Invites",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Caregiver",
+      "marketing_use": [
+        "Onboarding Flow",
+        "Feature Detail"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Connect to an existing Care Circle with a 6-character code or start a guided family setup.",
+      "exists": true,
+      "size_bytes": 198760
+    },
+    {
+      "id": "d02_05",
+      "path": "02_family_pairing/05_join_circle__pending_approval__light_md.png",
+      "domain": "02_family_pairing",
+      "screen": "JoinCareCircleScreen",
+      "state": "Pending Patient Consent Confirmation",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Caregiver",
+      "marketing_use": [
+        "Privacy & Consent Proof",
+        "QA Reference"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Zero stealth tracking \u2014 caregivers wait until their loved one explicitly taps Approve.",
+      "exists": true,
+      "size_bytes": 174193
+    },
+    {
+      "id": "d02_06",
+      "path": "02_family_pairing/06_patient_invite_approval__consent_and_drafts__light_md.png",
+      "domain": "02_family_pairing",
+      "screen": "PatientInviteApprovalScreen",
+      "state": "Patient Reviews Draft Reminders & Grants Consent",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Patient",
+      "marketing_use": [
+        "Privacy & Trust Spotlight",
+        "Landing Page"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Full dignity and control: your loved one previews every routine and taps Approve in one click.",
+      "exists": true,
+      "size_bytes": 216963
+    },
+    {
+      "id": "d03_01",
+      "path": "03_patient_today/01_today__active_spotlight_and_chain__light_md.png",
+      "domain": "03_patient_today",
+      "screen": "TodayScreen",
+      "state": "Active Routine Spotlight, Gentle Family Note & Linked Chain",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Patient",
+      "marketing_use": [
+        "Play Store Hero",
+        "Landing Page Hero"
+      ],
+      "play_store_slot": 1,
+      "caption_hook": "One calm screen shows what's next, a gentle family note, and a single big Done button.",
+      "exists": true,
+      "size_bytes": 183828
+    },
+    {
+      "id": "d03_02",
+      "path": "03_patient_today/02_today__empty_zero_state__light_md.png",
+      "domain": "03_patient_today",
+      "screen": "TodayScreen",
+      "state": "Empty Zero State",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Patient",
+      "marketing_use": [
+        "QA Reference",
+        "Onboarding Flow"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Clean, calm empty state guides new users to add their first reminder without clutter.",
+      "exists": true,
+      "size_bytes": 80317
+    },
+    {
+      "id": "d03_03",
+      "path": "03_patient_today/03_today__all_done_celebration__light_md.png",
+      "domain": "03_patient_today",
+      "screen": "TodayScreen",
+      "state": "All Done Today Celebration Card",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Patient",
+      "marketing_use": [
+        "Social Positive Proof",
+        "Landing Page"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Warm positive reinforcement once every daily routine step is safely completed.",
+      "exists": true,
+      "size_bytes": 80317
+    },
+    {
+      "id": "d03_04",
+      "path": "03_patient_today/04_today__consent_request_and_trial_notice__light_md.png",
+      "domain": "03_patient_today",
+      "screen": "TodayScreen",
+      "state": "Incoming Caregiver Join Request & Trial Notice Banners",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Patient",
+      "marketing_use": [
+        "Trust & Consent Proof",
+        "QA Reference"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Approve or decline family join requests directly on Today \u2014 with transparent trial notices.",
+      "exists": true,
+      "size_bytes": 225770
+    },
+    {
+      "id": "d03_05",
+      "path": "03_patient_today/05_skip_reason__dialog__light_md.png",
+      "domain": "03_patient_today",
+      "screen": "SkipReasonDialog",
+      "state": "Gentle Skip Reason Picker",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Patient",
+      "marketing_use": [
+        "Feature Detail",
+        "Caregiver Communication"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Skipping a step captures why \u2014 like feeling unwell or out of supply \u2014 and notifies family.",
+      "exists": true,
+      "size_bytes": 95319
+    },
+    {
+      "id": "d03_06",
+      "path": "03_patient_today/06_run_anyway__safety_warning_dialog__light_md.png",
+      "domain": "03_patient_today",
+      "screen": "RunAnywaySafetyDialog",
+      "state": "Skipped-Step Chain Safety Warning",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Patient",
+      "marketing_use": [
+        "Safety Proof",
+        "Play Store Feature"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Smart Chain Safety pauses follow-up steps if a prerequisite was skipped and asks before proceeding.",
+      "exists": true,
+      "size_bytes": 93196
+    },
+    {
+      "id": "d03_07",
+      "path": "03_patient_today/07_today__just_happened_expanded__light_md.png",
+      "domain": "03_patient_today",
+      "screen": "TodayScreen",
+      "state": "Just Happened? Live Meal-Shift Panel Expanded",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Patient",
+      "marketing_use": [
+        "Landing Page Smart Routines",
+        "Feature Spotlight"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Had breakfast late? Tap 'Just Happened?' to automatically shift every meal-linked reminder for today.",
+      "exists": true,
+      "size_bytes": 209325
+    },
+    {
+      "id": "d03_08",
+      "path": "03_patient_today/08_today__paused_today_banner__light_md.png",
+      "domain": "03_patient_today",
+      "screen": "TodayScreen",
+      "state": "Alerts Paused for Today Banner",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Patient",
+      "marketing_use": [
+        "Comfort & Control Proof",
+        "QA Reference"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Quiet rest days made safe: pause today's alarms with one tap and resume automatically tomorrow.",
+      "exists": true,
+      "size_bytes": 212137
+    },
+    {
+      "id": "d03_09",
+      "path": "03_patient_today/09_today__paused_chain_after_skip__light_md.png",
+      "domain": "03_patient_today",
+      "screen": "TodayScreen",
+      "state": "Inline Amber Paused Follow-Up Chain Card After Parent Skip",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Patient",
+      "marketing_use": [
+        "Safety Proof",
+        "Landing Page Linked Routines"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "When a morning step is skipped, linked follow-ups automatically pause in amber with a safe Run Anyway check.",
+      "exists": true,
+      "size_bytes": 199453
+    },
+    {
+      "id": "d03_10",
+      "path": "03_patient_today/10_today__with_bottom_nav_shell__light_md.png",
+      "domain": "03_patient_today",
+      "screen": "TodayScreen + NavigationBar",
+      "state": "Full Patient App Chrome (Bottom Navigation & Add FAB)",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Patient",
+      "marketing_use": [
+        "Play Store Hero Alt",
+        "Landing Page Full App Mockup"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Four clear bottom tabs\u2014Today, Routines, Log, and Settings\u2014built for effortless senior navigation.",
+      "exists": true,
+      "size_bytes": 193274
+    },
+    {
+      "id": "d04_01",
+      "path": "04_patient_routines_and_alert/01_routines__my_chains__light_md.png",
+      "domain": "04_patient_routines_and_alert",
+      "screen": "RoutinesScreen",
+      "state": "My Routines \u2014 Linked Sequence Chains",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Patient",
+      "marketing_use": [
+        "Play Store Feature",
+        "Landing Page Linked Routines"
+      ],
+      "play_store_slot": 5,
+      "caption_hook": "Link follow-up steps automatically (e.g., 30 minutes after your morning step) so nothing overlaps.",
+      "exists": true,
+      "size_bytes": 77862
+    },
+    {
+      "id": "d04_02",
+      "path": "04_patient_routines_and_alert/02_routines__safe_templates__light_md.png",
+      "domain": "04_patient_routines_and_alert",
+      "screen": "RoutinesScreen",
+      "state": "Safe Routine Templates Gallery",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Both",
+      "marketing_use": [
+        "Feature Spotlight",
+        "Safety Proof"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Non-prescriptive timing templates help structure morning, meal-anchored, and hydration routines.",
+      "exists": true,
+      "size_bytes": 194718
+    },
+    {
+      "id": "d04_03",
+      "path": "04_patient_routines_and_alert/03_template__prescription_confirm_dialog__light_md.png",
+      "domain": "04_patient_routines_and_alert",
+      "screen": "PrescriptionTemplateDialog",
+      "state": "Doctor Prescription Safety Confirmation Modal",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Both",
+      "marketing_use": [
+        "Medical Safety & Trust Proof",
+        "Landing Page"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Built-in prescription confirmation ensures users always enter schedules from their doctor's plan.",
+      "exists": true,
+      "size_bytes": 111391
+    },
+    {
+      "id": "d04_04",
+      "path": "04_patient_routines_and_alert/04_manual_setup__step1_what__light_md.png",
+      "domain": "04_patient_routines_and_alert",
+      "screen": "ManualSetupScreen",
+      "state": "3-Step Guided Reminder Builder (Step 1: What)",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Patient",
+      "marketing_use": [
+        "Feature Detail",
+        "Accessibility Proof"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Calm 3-step wizard with big category cards makes creating a new reminder effortless.",
+      "exists": true,
+      "size_bytes": 96171
+    },
+    {
+      "id": "d04_05",
+      "path": "04_patient_routines_and_alert/05_alert_takeover__active_spoken_alarm__dark_md.png",
+      "domain": "04_patient_routines_and_alert",
+      "screen": "AlertTakeoverScreen",
+      "state": "Full-Screen Lock-Screen Spoken Alarm",
+      "theme": "dark",
+      "text_size": "md",
+      "persona": "Patient",
+      "marketing_use": [
+        "Play Store Hero",
+        "Landing Page Hero"
+      ],
+      "play_store_slot": 2,
+      "caption_hook": "Wakes the screen and speaks aloud clearly \u2014 impossible to miss like tiny silent notifications.",
+      "exists": true,
+      "size_bytes": 96261
+    },
+    {
+      "id": "d04_06",
+      "path": "04_patient_routines_and_alert/06_alert_takeover__test_alert_preview__dark_md.png",
+      "domain": "04_patient_routines_and_alert",
+      "screen": "AlertTakeoverScreen",
+      "state": "5-Second Test Alert Confirmation Preview",
+      "theme": "dark",
+      "text_size": "md",
+      "persona": "Both",
+      "marketing_use": [
+        "Reliability Proof",
+        "Onboarding Flow"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Test voice and lock-screen wake-up in 5 seconds before relying on a single real alarm.",
+      "exists": true,
+      "size_bytes": 77476
+    },
+    {
+      "id": "d04_07",
+      "path": "04_patient_routines_and_alert/07_manual_setup__step2_when_and_chain__light_md.png",
+      "domain": "04_patient_routines_and_alert",
+      "screen": "ManualSetupScreen",
+      "state": "3-Step Reminder Builder (Step 2: When & Linked Chain)",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Patient",
+      "marketing_use": [
+        "Feature Detail",
+        "Landing Page Linked Routines"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Anchor any reminder to a clock time, a daily meal, or automatically chain it after an earlier step.",
+      "exists": true,
+      "size_bytes": 195967
+    },
+    {
+      "id": "d04_08",
+      "path": "04_patient_routines_and_alert/08_manual_setup__step3_notes_and_review__light_md.png",
+      "domain": "04_patient_routines_and_alert",
+      "screen": "ManualSetupScreen",
+      "state": "3-Step Reminder Builder (Step 3: Repeat Days & Review)",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Patient",
+      "marketing_use": [
+        "Feature Detail",
+        "QA Reference"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Pick active days of the week and review a plain-English summary before saving your reminder.",
+      "exists": true,
+      "size_bytes": 98657
+    },
+    {
+      "id": "d05_01",
+      "path": "05_patient_history_and_settings/01_history__adherence_and_doctor_pdf__light_md.png",
+      "domain": "05_patient_history_and_settings",
+      "screen": "HistoryScreen",
+      "state": "7-Day Adherence Ring & Free Doctor Visit PDF Export",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Both",
+      "marketing_use": [
+        "Play Store Feature",
+        "Landing Page Doctor Report"
+      ],
+      "play_store_slot": 6,
+      "caption_hook": "Always-free 7-day adherence summary and one-tap Doctor Visit PDF export for appointments.",
+      "exists": true,
+      "size_bytes": 103285
+    },
+    {
+      "id": "d05_02",
+      "path": "05_patient_history_and_settings/02_history__empty_state__light_md.png",
+      "domain": "05_patient_history_and_settings",
+      "screen": "HistoryScreen",
+      "state": "Empty Care Log Zero State",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Patient",
+      "marketing_use": [
+        "QA Reference"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Clean zero-state care log ready to track every completed and skipped routine step.",
+      "exists": true,
+      "size_bytes": 103285
+    },
+    {
+      "id": "d05_03",
+      "path": "05_patient_history_and_settings/03_settings__comfort_and_care_circle__light_md.png",
+      "domain": "05_patient_history_and_settings",
+      "screen": "SettingsScreen",
+      "state": "Visual Comfort (Themes & Text Size), Voice & Care Circle",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Patient",
+      "marketing_use": [
+        "Accessibility Feature",
+        "Landing Page"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Customize Warm Light, Warm Night, or High Contrast plus Medium, Large, or Extra Large text.",
+      "exists": true,
+      "size_bytes": 177939
+    },
+    {
+      "id": "d05_04",
+      "path": "05_patient_history_and_settings/04_guide__family_how_it_works__light_md.png",
+      "domain": "05_patient_history_and_settings",
+      "screen": "MemoCareGuideScreen",
+      "state": "Built-In Family & Caregiver How-It-Works Guide",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Both",
+      "marketing_use": [
+        "Onboarding & Help Proof",
+        "Landing Page"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Plain-language in-app guide explains alarms, linked routines, and family setup step by step.",
+      "exists": true,
+      "size_bytes": 233585
+    },
+    {
+      "id": "d05_05",
+      "path": "05_patient_history_and_settings/05_settings__visual_comfort_and_voice__light_md.png",
+      "domain": "05_patient_history_and_settings",
+      "screen": "SettingsScreen",
+      "state": "Visual Comfort (Themes, Text Scale), Spoken Voice & Pause Controls",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Patient",
+      "marketing_use": [
+        "Accessibility Feature",
+        "Landing Page Accessibility"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Fine-tune Warm Light/Night/High Contrast, Medium-to-XL text, and calm slow-spoken voice speed.",
+      "exists": true,
+      "size_bytes": 162885
+    },
+    {
+      "id": "d06_01",
+      "path": "06_caregiver_mode/01_caregiver_overview__synced_healthy__light_md.png",
+      "domain": "06_caregiver_mode",
+      "screen": "CaregiverOverviewTab",
+      "state": "Synced & Healthy \u2014 Live Progress, Quick Call & Send Note",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Caregiver",
+      "marketing_use": [
+        "Play Store Hero",
+        "Landing Page Caregiver Hero"
+      ],
+      "play_store_slot": 3,
+      "caption_hook": "Peace of mind from anywhere: see today's progress, call in one tap, or send a warm family note.",
+      "exists": true,
+      "size_bytes": 204344
+    },
+    {
+      "id": "d06_02",
+      "path": "06_caregiver_mode/02_caregiver_overview__offline_6h_warning__light_md.png",
+      "domain": "06_caregiver_mode",
+      "screen": "CaregiverOverviewTab",
+      "state": "Device Offline >6h Heartbeat Warning",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Caregiver",
+      "marketing_use": [
+        "Safety & Reliability Proof",
+        "Landing Page"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Honest phone heartbeat monitoring warns family if a loved one's phone hasn't synced in 6+ hours.",
+      "exists": true,
+      "size_bytes": 151826
+    },
+    {
+      "id": "d06_03",
+      "path": "06_caregiver_mode/03_caregiver_overview__trial_ending_7d__light_md.png",
+      "domain": "06_caregiver_mode",
+      "screen": "CaregiverOverviewTab",
+      "state": "30-Day Trial Ending Soon (<=7 Days Left) Banner",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Caregiver",
+      "marketing_use": [
+        "Transparent Pricing Proof",
+        "QA Reference"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Honest, no-surprise reminder before your 30-day free Caregiver Alerts trial wraps up.",
+      "exists": true,
+      "size_bytes": 211771
+    },
+    {
+      "id": "d06_04",
+      "path": "06_caregiver_mode/04_caregiver_overview__free_view_only__light_md.png",
+      "domain": "06_caregiver_mode",
+      "screen": "CaregiverOverviewTab",
+      "state": "Post-Trial Free View-Only Mode Banner",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Caregiver",
+      "marketing_use": [
+        "Trust & Ethical Pricing Proof",
+        "Landing Page Pricing"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Never locked out: live Care Circle viewing and Doctor PDFs stay free even without a subscription.",
+      "exists": true,
+      "size_bytes": 209898
+    },
+    {
+      "id": "d06_05",
+      "path": "06_caregiver_mode/05_caregiver_alerts__unread_skipped_and_missed__light_md.png",
+      "domain": "06_caregiver_mode",
+      "screen": "CaregiverAlertsTab",
+      "state": "Unread Skipped & Missed Dose Alerts Feed",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Caregiver",
+      "marketing_use": [
+        "Play Store Feature",
+        "Landing Page Caregiver Alerts"
+      ],
+      "play_store_slot": 7,
+      "caption_hook": "Instant alerts when a dose is missed or skipped \u2014 with one-tap Call and Acknowledge actions.",
+      "exists": true,
+      "size_bytes": 118460
+    },
+    {
+      "id": "d06_06",
+      "path": "06_caregiver_mode/06_caregiver_alerts__all_caught_up__light_md.png",
+      "domain": "06_caregiver_mode",
+      "screen": "CaregiverAlertsTab",
+      "state": "All Caught Up Calm Empty Feed",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Caregiver",
+      "marketing_use": [
+        "Peace-of-Mind Social Post",
+        "QA Reference"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Quiet reassurance when every routine is right on track and no alerts need attention.",
+      "exists": true,
+      "size_bytes": 70241
+    },
+    {
+      "id": "d06_07",
+      "path": "06_caregiver_mode/07_caregiver_routines__remote_chains_and_meals__light_md.png",
+      "domain": "06_caregiver_mode",
+      "screen": "CaregiverRoutinesTab",
+      "state": "Remote Routine Chains & Meal-Time Anchors",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Caregiver",
+      "marketing_use": [
+        "Landing Page Remote Management",
+        "Feature Spotlight"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Add, adjust, or pause your loved one's routines and meal times remotely \u2014 synced in real time.",
+      "exists": true,
+      "size_bytes": 165904
+    },
+    {
+      "id": "d06_08",
+      "path": "06_caregiver_mode/08_caregiver_log_settings__free_pdf_and_more__light_md.png",
+      "domain": "06_caregiver_mode",
+      "screen": "CaregiverLogAndSettingsTab",
+      "state": "Caregiver Care Log, Free Doctor PDF & Preferences",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Caregiver",
+      "marketing_use": [
+        "Feature Detail",
+        "Landing Page Doctor Report"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Review full history and export a clean Doctor Visit PDF directly from the caregiver phone.",
+      "exists": true,
+      "size_bytes": 191235
+    },
+    {
+      "id": "d06_09",
+      "path": "06_caregiver_mode/09_caregiver_send_note__dialog__light_md.png",
+      "domain": "06_caregiver_mode",
+      "screen": "SendFamilyNoteDialog",
+      "state": "Send Gentle Family Note Modal",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Caregiver",
+      "marketing_use": [
+        "Emotional Hook Social Post",
+        "Landing Page"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Send a warm one-line check-in that appears right at the top of your parent's Today screen.",
+      "exists": true,
+      "size_bytes": 81932
+    },
+    {
+      "id": "d06_10",
+      "path": "06_caregiver_mode/10_caregiver_remote_editor__dialog__light_md.png",
+      "domain": "06_caregiver_mode",
+      "screen": "RemoteReminderEditorDialog",
+      "state": "Remote Reminder & Chain Step Editor Modal",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Caregiver",
+      "marketing_use": [
+        "Feature Detail",
+        "QA Reference"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Edit reminder titles, schedules, and linked follow-up delays remotely with zero phone juggling.",
+      "exists": true,
+      "size_bytes": 114220
+    },
+    {
+      "id": "d06_11",
+      "path": "06_caregiver_mode/11_caregiver_overview__multi_parent_and_paused__light_md.png",
+      "domain": "06_caregiver_mode",
+      "screen": "CaregiverOverviewTab + NavigationBar",
+      "state": "Multi-Parent Switcher (Margaret & Arthur), Paused Today & Bottom Nav",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Caregiver",
+      "marketing_use": [
+        "Landing Page Multi-Parent Care",
+        "Play Store Hero Alt"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Care for Mom and Dad from one calm dashboard with instant Care Circle switching and badged alert tabs.",
+      "exists": true,
+      "size_bytes": 199681
+    },
+    {
+      "id": "d07_01",
+      "path": "07_pricing_system_and_themes/01_paywall__active_30d_trial__light_md.png",
+      "domain": "07_pricing_system_and_themes",
+      "screen": "PremiumPaywallScreen",
+      "state": "Active 30-Day Free Trial \u2014 Transparent Free vs Pro Comparison",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Caregiver",
+      "marketing_use": [
+        "Landing Page Pricing",
+        "Ethical Pricing Proof"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Patient phone is 100% free forever \u2014 caregivers enjoy a full 30-day free trial with no credit card.",
+      "exists": true,
+      "size_bytes": 257212
+    },
+    {
+      "id": "d07_02",
+      "path": "07_pricing_system_and_themes/02_paywall__post_trial_free_view_only__light_md.png",
+      "domain": "07_pricing_system_and_themes",
+      "screen": "PremiumPaywallScreen",
+      "state": "Post-Trial Upgrade Offer (Free View-Only Still Active)",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Caregiver",
+      "marketing_use": [
+        "Pricing Comparison",
+        "QA Reference"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Clear Monthly or Yearly Caregiver Alerts plans \u2014 while live viewing and PDFs remain free.",
+      "exists": true,
+      "size_bytes": 257212
+    },
+    {
+      "id": "d07_03",
+      "path": "07_pricing_system_and_themes/03_app_upgrade__optional_update_dialog__light_md.png",
+      "domain": "07_pricing_system_and_themes",
+      "screen": "AppUpgradeDialog",
+      "state": "Optional App Update Prompt",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Both",
+      "marketing_use": [
+        "QA Reference"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Friendly optional update notice with Not Now escape hatch.",
+      "exists": true,
+      "size_bytes": 54234
+    },
+    {
+      "id": "d07_04",
+      "path": "07_pricing_system_and_themes/04_app_upgrade__force_update_dialog__light_md.png",
+      "domain": "07_pricing_system_and_themes",
+      "screen": "AppUpgradeDialog",
+      "state": "Required Safety Update Prompt",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Both",
+      "marketing_use": [
+        "QA Reference"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Blocking safety update dialog when critical reliability fixes are required.",
+      "exists": true,
+      "size_bytes": 53623
+    },
+    {
+      "id": "d07_05",
+      "path": "07_pricing_system_and_themes/05_today__active_spotlight__dark_md.png",
+      "domain": "07_pricing_system_and_themes",
+      "screen": "TodayScreen",
+      "state": "Warm Night (Dark) Theme Showcase",
+      "theme": "dark",
+      "text_size": "md",
+      "persona": "Patient",
+      "marketing_use": [
+        "Landing Page Theme Comparison",
+        "Social Post"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Gentle Warm Night palette reduces evening glare without harsh pure-black eye strain.",
+      "exists": true,
+      "size_bytes": 174244
+    },
+    {
+      "id": "d07_06",
+      "path": "07_pricing_system_and_themes/06_today__active_spotlight__hc_xl.png",
+      "domain": "07_pricing_system_and_themes",
+      "screen": "TodayScreen",
+      "state": "High Contrast + Extra Large Text Accessibility Showcase",
+      "theme": "hc",
+      "text_size": "xl",
+      "persona": "Patient",
+      "marketing_use": [
+        "Play Store Accessibility Hero",
+        "Landing Page Accessibility"
+      ],
+      "play_store_slot": 8,
+      "caption_hook": "True senior-first design: High Contrast + Extra Large print with zero clipped text.",
+      "exists": true,
+      "size_bytes": 198112
+    },
+    {
+      "id": "d07_07",
+      "path": "07_pricing_system_and_themes/07_caregiver_overview__synced_healthy__dark_md.png",
+      "domain": "07_pricing_system_and_themes",
+      "screen": "CaregiverOverviewTab",
+      "state": "Caregiver Dashboard \u2014 Warm Night (Dark) Showcase",
+      "theme": "dark",
+      "text_size": "md",
+      "persona": "Caregiver",
+      "marketing_use": [
+        "Landing Page Dark Mode",
+        "Social Post"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Check in on your loved one late at night with a calm Warm Night caregiver dashboard.",
+      "exists": true,
+      "size_bytes": 190200
+    },
+    {
+      "id": "d07_08",
+      "path": "07_pricing_system_and_themes/08_alert_takeover__active_spoken_alarm__dark_xl.png",
+      "domain": "07_pricing_system_and_themes",
+      "screen": "AlertTakeoverScreen",
+      "state": "Full-Screen Spoken Alarm \u2014 Extra Large Text Showcase",
+      "theme": "dark",
+      "text_size": "xl",
+      "persona": "Patient",
+      "marketing_use": [
+        "Accessibility Spotlight",
+        "Landing Page"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Ultra-readable full-screen spoken alarm engineered for low-vision clarity at Extra Large scale.",
+      "exists": true,
+      "size_bytes": 110077
+    },
+    {
+      "id": "d07_09",
+      "path": "07_pricing_system_and_themes/09_paywall__active_pro_subscriber__light_md.png",
+      "domain": "07_pricing_system_and_themes",
+      "screen": "PremiumPaywallScreen",
+      "state": "Active Caregiver Alerts Pro Subscriber Confirmation",
+      "theme": "light",
+      "text_size": "md",
+      "persona": "Caregiver",
+      "marketing_use": [
+        "Pricing & Subscription QA",
+        "Trust Proof"
+      ],
+      "play_store_slot": null,
+      "caption_hook": "Active Caregiver Alerts Pro status with transparent one-tap Google Play subscription management.",
+      "exists": true,
+      "size_bytes": 257212
+    }
+  ]
+}

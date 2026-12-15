@@ -705,7 +705,7 @@ private fun PendingCaregiverConsentCard(
 }
 
 @Composable
-private fun RunAnywaySafetyDialog(
+internal fun RunAnywaySafetyDialog(
     reminderName: String,
     skippedParentName: String,
     onConfirmRunAnyway: () -> Unit,

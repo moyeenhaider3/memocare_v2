@@ -33,13 +33,15 @@ import com.example.ui.theme.LocalMemoCareColors
 import kotlinx.coroutines.launch
 
 @Composable
-fun AuthScreen() {
+fun AuthScreen(
+    skipAutoSignIn: Boolean = false
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val careColors = LocalMemoCareColors.current
 
     var isSigningIn by remember { mutableStateOf(false) }
-    var attemptedSilent by remember { mutableStateOf(false) }
+    var attemptedSilent by remember { mutableStateOf(skipAutoSignIn) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     // Attempt silent auto-sign-in once for returning authorized accounts

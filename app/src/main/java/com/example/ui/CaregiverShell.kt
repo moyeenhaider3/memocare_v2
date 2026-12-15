@@ -346,7 +346,7 @@ fun CaregiverShell(
 }
 
 @Composable
-private fun SendFamilyNoteDialog(
+internal fun SendFamilyNoteDialog(
     patientName: String,
     onSend: (String) -> Unit,
     onDismiss: () -> Unit
@@ -361,6 +361,10 @@ private fun SendFamilyNoteDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier
+            .fillMaxWidth(0.92f)
+            .widthIn(max = 520.dp),
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
         shape = RoundedCornerShape(24.dp),
         containerColor = MaterialTheme.colorScheme.surface,
         title = {

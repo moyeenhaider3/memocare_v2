@@ -12,7 +12,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -21,7 +24,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -47,8 +49,11 @@ object CtaButtonDefaults {
 
 /**
  * Single-line CTA label that uses a unified typography scale across all screens and
- * automatically shrinks its font size in a single layout pass so labels never wrap
- * onto two lines under Medium, Large, or Extra Large text settings.
+ * automatically shrinks its font size when constrained so labels never wrap onto
+ * two lines under Medium, Large, or Extra Large text settings.
+ *
+ * Uses direct [Text] measurement (no SubcomposeLayout / BoxWithConstraints) so it
+ * supports intrinsic width queries inside Material 3 SegmentedButtonRow and Dialogs.
  */
 @Composable
 fun AutoFitCtaText(
@@ -89,7 +94,6 @@ fun AutoFitCtaText(
         )
     }
 
-    val textMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val baseStyle = remember(weight) {
         TextStyle(
@@ -97,79 +101,31 @@ fun AutoFitCtaText(
             fontWeight = weight
         )
     }
+    var resolvedSp by remember(text, targetSp, minSp, weight, density.density, density.fontScale) {
+        mutableFloatStateOf(targetSp)
+    }
 
-    BoxWithConstraints(
+    Text(
+        text = text,
         modifier = modifier,
-        contentAlignment = when (textAlign) {
-            TextAlign.Start, TextAlign.Left -> Alignment.CenterStart
-            TextAlign.End, TextAlign.Right -> Alignment.CenterEnd
-            else -> Alignment.Center
-        }
-    ) {
-        val maxWidthPx = constraints.maxWidth
-        val resolvedSp = if (!constraints.hasBoundedWidth || maxWidthPx <= 0) {
-            targetSp
-        } else {
-            val safeMaxPx = (maxWidthPx - 2).coerceAtLeast(1)
-            remember(
-                text,
-                targetSp,
-                minSp,
-                weight,
-                safeMaxPx,
-                density.density,
-                density.fontScale
-            ) {
-                val targetWidth = textMeasurer.measure(
-                    text = text,
-                    style = baseStyle.copy(
-                        fontSize = targetSp.sp,
-                        lineHeight = (targetSp * 1.25f).sp
-                    ),
-                    maxLines = 1,
-                    softWrap = false
-                ).size.width
-
-                if (targetWidth <= safeMaxPx) {
-                    targetSp
-                } else {
-                    var low = minSp
-                    var high = targetSp
-                    while (high - low > 0.25f) {
-                        val mid = (low + high) / 2f
-                        val width = textMeasurer.measure(
-                            text = text,
-                            style = baseStyle.copy(
-                                fontSize = mid.sp,
-                                lineHeight = (mid * 1.25f).sp
-                            ),
-                            maxLines = 1,
-                            softWrap = false
-                        ).size.width
-                        if (width <= safeMaxPx) {
-                            low = mid
-                        } else {
-                            high = mid
-                        }
-                    }
-                    low
+        style = baseStyle.copy(
+            fontSize = resolvedSp.sp,
+            lineHeight = (resolvedSp * 1.25f).sp
+        ),
+        color = color,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        textAlign = textAlign,
+        onTextLayout = { result ->
+            if (result.didOverflowWidth && resolvedSp > minSp) {
+                val shrunk = (resolvedSp * 0.90f).coerceAtLeast(minSp)
+                if (shrunk < resolvedSp) {
+                    resolvedSp = shrunk
                 }
             }
         }
-
-        Text(
-            text = text,
-            style = baseStyle.copy(
-                fontSize = resolvedSp.sp,
-                lineHeight = (resolvedSp * 1.25f).sp
-            ),
-            color = color,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = textAlign
-        )
-    }
+    )
 }
 
 @Composable

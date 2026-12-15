@@ -458,7 +458,7 @@ private fun RemoteReminderRow(
 }
 
 @Composable
-private fun RemoteReminderEditorDialog(
+internal fun RemoteReminderEditorDialog(
     initial: SyncedReminder?,
     availableParents: List<SyncedReminder>,
     onSave: (
@@ -494,6 +494,10 @@ private fun RemoteReminderEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier
+            .fillMaxWidth(0.92f)
+            .widthIn(max = 520.dp),
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
         shape = RoundedCornerShape(24.dp),
         containerColor = MaterialTheme.colorScheme.surface,
         title = {

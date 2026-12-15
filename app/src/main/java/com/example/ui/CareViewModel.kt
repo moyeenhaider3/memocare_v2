@@ -119,6 +119,20 @@ class CareViewModel(
         }
     }
 
+    internal fun seedCloudStateForTesting(
+        circle: CareCircle? = null,
+        notes: List<FamilyNote> = emptyList(),
+        joinRequests: List<JoinRequest> = emptyList(),
+        prefsOverride: MemoCarePrefsState? = null
+    ) {
+        _patientCircle.value = circle
+        _activeFamilyNotes.value = notes
+        _pendingJoinRequests.value = joinRequests
+        if (prefsOverride != null) {
+            _prefsState.value = prefsOverride
+        }
+    }
+
     /**
      * Binds live two-way Care Circle sync for the signed-in Patient UID.
      * Ensures the patient's Care Circle + 6-char invite code exists, pushes local schedules,

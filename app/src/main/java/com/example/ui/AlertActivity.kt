@@ -396,7 +396,7 @@ class AlertActivity : ComponentActivity() {
 }
 
 @Composable
-private fun AlertTakeoverScreen(
+internal fun AlertTakeoverScreen(
     isPreview: Boolean,
     isTestAlert: Boolean,
     reminderName: String,
@@ -409,9 +409,12 @@ private fun AlertTakeoverScreen(
     onReplayVoice: () -> Unit,
     onDone: () -> Unit,
     onSnooze: () -> Unit,
-    onRequestSkip: () -> Unit
+    onRequestSkip: () -> Unit,
+    clockTextOverride: String? = null
 ) {
-    val currentTimeText = remember { TimeFormatters.formatTimestamp12Hour(System.currentTimeMillis()) }
+    val currentTimeText = remember(clockTextOverride) {
+        clockTextOverride ?: TimeFormatters.formatTimestamp12Hour(System.currentTimeMillis())
+    }
 
     Box(
         modifier = Modifier

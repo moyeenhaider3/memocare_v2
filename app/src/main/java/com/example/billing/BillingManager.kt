@@ -320,6 +320,11 @@ class BillingManager private constructor(private val context: Context) {
         }
     }
 
+    internal fun setEntitlementForTesting(state: BillingEntitlementState) {
+        _isSubscribed.value = state.isSubscribed
+        _entitlement.value = state
+    }
+
     companion object {
         private const val TAG = "BillingManager"
         const val PRODUCT_PREMIUM_MONTHLY = "sub_premium_monthly"

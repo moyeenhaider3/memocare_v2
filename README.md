@@ -30,6 +30,7 @@
 - [Accessibility & Comfort](#accessibility--comfort)
 - [Pricing: Always Free vs. MemoCare Gold](#pricing-always-free-vs-memocare-gold)
 - [Privacy, Security & Permissions](#privacy-security--permissions)
+- [Pending Backend Deployment (Instant Cloud Push Alerts)](#pending-backend-deployment-instant-cloud-push-alerts)
 - [Medical Disclaimer & License](#medical-disclaimer--license)
 
 ---
@@ -274,6 +275,23 @@ Unlocks ongoing cloud alerts and active remote management for caregivers after t
 | **Network Access** (`INTERNET` / `ACCESS_NETWORK_STATE`) | Syncs live Care Circle updates, quiet 2-hour patient heartbeats, family notes, and caregiver push alerts while keeping core alarms 100% functional offline. |
 
 *(MemoCare intentionally avoids Play-restricted permissions such as `USE_EXACT_ALARM` and `SYSTEM_ALERT_WINDOW`.)*
+
+---
+
+## Pending Backend Deployment (Instant Cloud Push Alerts)
+
+> [!NOTE]
+> **Current Status (Spark Plan — Active Fallback):** Care Circle sync, Firestore security rules, and caregiver notifications already work today without deploying Cloud Functions—live listeners deliver updates immediately while the app is open, and the built-in background worker checks every **15 minutes** for missed/skipped doses and 6-hour offline parents when closed.
+
+**Later Action Required (Blaze Plan):** To enable **instant sub-second FCM push wake-ups** while the app is closed or in deep Doze, upgrade the Firebase project to the **Blaze (pay-as-you-go)** plan and deploy `firebase_functions/`:
+
+| Cloud Function | Functionality Unlocked Once Deployed |
+| :--- | :--- |
+| **`onCaregiverAlertCreated`** | Sends instant FCM push alerts to Trial/Gold caregivers as soon as a loved one skips or misses a reminder. |
+| **`onJoinRequestCreated`** | Sends an instant FCM push notification to the patient when a caregiver submits a 6-character code requesting Care Circle approval. |
+| **`checkOfflinePatients`** *(hourly)* | Runs server-side every 60 minutes to send a deduplicated FCM push alert to Trial/Gold caregivers if a parent's phone has not synced for 6+ hours. |
+
+See `firebase_functions/README.md` for the deployment commands once Blaze is enabled.
 
 ---
 

@@ -62,17 +62,21 @@ fun CaregiverSetupWizardScreen(
         onCreated: (CircleInvite) -> Unit
     ) -> Unit,
     onDone: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    initialCreatedInvite: CircleInvite? = null,
+    initialPatientName: String = "",
+    initialDrafts: List<DraftReminderItem> = emptyList(),
+    initialConfirmedFromPrescription: Boolean = false
 ) {
     val context = LocalContext.current
     val careColors = LocalMemoCareColors.current
 
-    var createdInvite by remember { mutableStateOf<CircleInvite?>(null) }
-    var patientName by remember { mutableStateOf("") }
-    var drafts by remember { mutableStateOf<List<DraftReminderItem>>(emptyList()) }
+    var createdInvite by remember { mutableStateOf(initialCreatedInvite) }
+    var patientName by remember { mutableStateOf(initialPatientName) }
+    var drafts by remember { mutableStateOf(initialDrafts) }
     var showAddDraftDialog by remember { mutableStateOf(false) }
     var activeTemplate by remember { mutableStateOf<RoutineTemplateDefinition?>(null) }
-    var confirmedFromPrescription by remember { mutableStateOf(false) }
+    var confirmedFromPrescription by remember { mutableStateOf(initialConfirmedFromPrescription) }
     var localError by remember { mutableStateOf<String?>(null) }
 
     val hasMedicalDraft = remember(drafts) { drafts.any { it.category == "Medical" } }
@@ -630,7 +634,7 @@ fun CaregiverSetupWizardScreen(
 }
 
 @Composable
-private fun AddDraftReminderDialog(
+internal fun AddDraftReminderDialog(
     onDismiss: () -> Unit,
     onAdd: (DraftReminderItem) -> Unit
 ) {
@@ -645,6 +649,10 @@ private fun AddDraftReminderDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier
+            .fillMaxWidth(0.92f)
+            .widthIn(max = 520.dp),
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
         shape = RoundedCornerShape(22.dp),
         title = {
             Text(
