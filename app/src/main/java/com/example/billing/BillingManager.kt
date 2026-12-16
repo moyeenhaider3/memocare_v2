@@ -144,6 +144,7 @@ class BillingManager private constructor(private val context: Context) {
                     handlePurchasesUpdated(billingResult, purchases)
                 }
                 .enablePendingPurchases(pendingPurchasesParams)
+                .enableAutoServiceReconnection()
                 .build()
 
             connectToPlayBilling()
@@ -160,8 +161,11 @@ class BillingManager private constructor(private val context: Context) {
                         recomputeEntitlement(billingReady = true)
                         querySubscribedPurchases()
                         queryProductPlans()
+                    } else if (billingResult.responseCode == BillingClient.BillingResponseCode.BILLING_UNAVAILABLE) {
+                        Log.w(TAG, "Play Billing unavailable on device: ${billingResult.debugMessage}")
+                        recomputeEntitlement(billingReady = false)
                     } else {
-                        Log.w(TAG, "Billing setup failed: ${billingResult.debugMessage}")
+                        Log.w(TAG, "Billing setup failed (${billingResult.responseCode}): ${billingResult.debugMessage}")
                         recomputeEntitlement(billingReady = false)
                     }
                 }
@@ -186,6 +190,11 @@ class BillingManager private constructor(private val context: Context) {
             }
             BillingClient.BillingResponseCode.USER_CANCELED -> {
                 recomputeEntitlement(message = "Purchase canceled. Your existing alarms continue working normally.")
+            }
+            BillingClient.BillingResponseCode.BILLING_UNAVAILABLE -> {
+                recomputeEntitlement(
+                    message = "Google Play Billing is unavailable on this device right now. Your existing alarms continue working normally."
+                )
             }
             else -> {
                 recomputeEntitlement(

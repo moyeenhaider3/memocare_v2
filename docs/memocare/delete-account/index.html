@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Account &amp; Data Deletion — MemoCare</title>
+  <meta name="description" content="How to delete your MemoCare account, cloud Care Circle data, and local reminders on Android." />
+  <meta name="theme-color" content="#155E63" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="../">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 21s-7-4.5-9-9.5C1.5 7.6 4.4 4.5 7.8 4.5c2 0 3.4 1 4.2 2.4.8-1.4 2.2-2.4 4.2-2.4 3.4 0 6.3 3.1 4.8 7-2 5-9 9.5-9 9.5z"/>
+          </svg>
+        </span>
+        <span>MemoCare</span>
+      </a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="../">Home</a>
+        <a href="../privacy/">Privacy Policy</a>
+        <a href="./" aria-current="page">Data Deletion</a>
+        <a href="../terms/">Terms</a>
+      </nav>
+    </div>
+  </header>
+
+  <section class="doc-hero">
+    <div class="container-narrow">
+      <div class="pill">User Control &amp; Data Rights</div>
+      <h1>MemoCare Account &amp; Data Deletion</h1>
+      <div class="doc-meta">
+        <span><strong>App:</strong> MemoCare (<code>io.github.moyeenhaider3.memocare</code>)</span>
+        <span><strong>Publisher:</strong> Moyeen Haider</span>
+      </div>
+    </div>
+  </section>
+
+  <main class="doc-body">
+    <div class="container-narrow">
+      <article class="doc-card">
+        <p style="margin-top:0;">
+          You stay in full control of your MemoCare data. Below are clear steps to stop Care Circle sharing immediately, erase local device data, or request permanent deletion of your MemoCare cloud account and synced Firestore records.
+        </p>
+
+        <h2>1. Immediate Actions You Can Take Right Now</h2>
+        <ol>
+          <li><strong>Revoke Caregiver Access Immediately (In-App):</strong> Open MemoCare &rarr; <strong>Settings</strong> &rarr; <strong>Care Circle &amp; Family Sync</strong> and remove any connected caregiver. Their access to your Care Circle stops immediately.</li>
+          <li><strong>Leave a Care Circle (Caregivers):</strong> Open MemoCare &rarr; <strong>Log &amp; More</strong> &rarr; select <strong>Leave Care Circle</strong> to disconnect from a loved one's updates.</li>
+          <li><strong>Delete Local On-Device Data:</strong> Go to your Android phone's <strong>Settings &rarr; Apps &rarr; MemoCare &rarr; Storage &rarr; Clear Storage</strong>, or uninstall MemoCare. This permanently removes your local Room database of reminders, completion history, and preferences from the device.</li>
+          <li><strong>Revoke Google Sign-In Access:</strong> Visit your <a href="https://myaccount.google.com/connections" target="_blank" rel="noopener noreferrer">Google Account Third-Party Connections</a> page, locate <strong>MemoCare</strong>, and choose <strong>Delete all connections</strong>.</li>
+        </ol>
+
+        <h2>2. Request Permanent Cloud Account &amp; Data Deletion</h2>
+        <p>
+          If you signed in with Google and want all cloud-stored MemoCare records permanently erased from Firebase Authentication and Cloud Firestore, submit a deletion request to the developer:
+        </p>
+        <ol>
+          <li>Open our support channel on GitHub at <a href="https://github.com/moyeenhaider3" target="_blank" rel="noopener noreferrer">https://github.com/moyeenhaider3</a> (via repository Issues or contact links listed on the profile).</li>
+          <li>Include the subject <strong>&ldquo;MemoCare Account Deletion Request&rdquo;</strong> and specify whether you want full account deletion or partial deletion of Care Circle data only.</li>
+          <li>We will confirm ownership of the account before erasing cloud records and complete verified deletion requests within <strong>30 days</strong>.</li>
+        </ol>
+
+        <div class="callout callout-amber">
+          <p><strong>Active Subscriptions:</strong> Deleting your MemoCare app or cloud account does not automatically cancel a recurring Google Play subscription. If you subscribed to <em>MemoCare Gold</em>, please cancel it in <strong>Google Play Store &rarr; Profile icon &rarr; Payments &amp; subscriptions &rarr; Subscriptions</strong> to prevent future charges.</p>
+        </div>
+
+        <h2>3. What Data Is Deleted vs. Retained</h2>
+        <div class="data-table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Data Type</th>
+                <th>Action Upon Verified Deletion Request</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Firebase Authentication Account</strong></td>
+                <td>Permanently deleted (UID, display name, email mapping inside MemoCare's Firebase project).</td>
+              </tr>
+              <tr>
+                <td><strong>Care Circle Profile, Reminders &amp; Logs</strong></td>
+                <td>Permanently deleted from Cloud Firestore (synced reminders, completion records, missed/skipped alerts, Gentle Family Notes, invite codes, and sync heartbeat timestamps).</td>
+              </tr>
+              <tr>
+                <td><strong>FCM Push Notification Tokens</strong></td>
+                <td>Permanently deleted so no further push notifications are sent to your device.</td>
+              </tr>
+              <tr>
+                <td><strong>Local On-Device Database &amp; Exported PDFs</strong></td>
+                <td>Controlled solely by you on your Android device (removed when you clear app storage, uninstall MemoCare, or delete PDFs you saved).</td>
+              </tr>
+              <tr>
+                <td><strong>Google Play Billing Receipts</strong></td>
+                <td>Managed directly by Google Play—Google may retain purchase and tax records as required by law and Google's own privacy policy.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>
+          For full details on how MemoCare handles data, please review our <a href="../privacy/">Privacy Policy</a>.
+        </p>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <div class="footer-brand">MemoCare</div>
+          <p class="footer-desc">Published by Moyeen Haider &bull; Package: io.github.moyeenhaider3.memocare</p>
+        </div>
+        <div class="footer-links">
+          <a href="../">Landing Page</a>
+          <a href="../privacy/">Privacy Policy</a>
+          <a href="./">Account &amp; Data Deletion</a>
+          <a href="../terms/">Terms of Service</a>
+          <a href="https://github.com/moyeenhaider3" target="_blank" rel="noopener noreferrer">GitHub Support</a>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>&copy; 2026 Moyeen Haider &bull; MemoCare</span>
+        <span>Zero ads &bull; Consent-first family care</span>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

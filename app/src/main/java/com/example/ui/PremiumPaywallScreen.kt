@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -36,6 +37,7 @@ fun PremiumPaywallScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val activity = context as? Activity
     val billingManager = remember { BillingManager.getInstance(context) }
     val entitlement by billingManager.entitlement.collectAsState()
@@ -320,11 +322,52 @@ fun PremiumPaywallScreen(
                     }
                 }
 
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(
+                        onClick = {
+                            runCatching { uriHandler.openUri(PRIVACY_POLICY_URL) }
+                        },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("paywall_privacy_policy_button")
+                    ) {
+                        Text(
+                            text = "Privacy Policy",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+                    Text(
+                        text = "•",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = care.subtleText
+                    )
+                    TextButton(
+                        onClick = {
+                            runCatching { uriHandler.openUri(TERMS_OF_SERVICE_URL) }
+                        },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("paywall_terms_button")
+                    ) {
+                        Text(
+                            text = "Terms of Service",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(12.dp))
             }
         }
     }
 }
+
+private const val PRIVACY_POLICY_URL = "https://moyeenhaider3.github.io/memocare/privacy/"
+private const val TERMS_OF_SERVICE_URL = "https://moyeenhaider3.github.io/memocare/terms/"
 
 @Composable
 private fun PlanFeatureRow(icon: ImageVector, title: String, subtitle: String) {

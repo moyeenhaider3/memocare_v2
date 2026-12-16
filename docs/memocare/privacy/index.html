@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — MemoCare</title>
+  <meta name="description" content="Privacy Policy for MemoCare (io.github.moyeenhaider3.memocare), explaining how reminder data, Family Care Circle sync, permissions, and Google Play subscriptions are handled." />
+  <meta name="theme-color" content="#155E63" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="../">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 21s-7-4.5-9-9.5C1.5 7.6 4.4 4.5 7.8 4.5c2 0 3.4 1 4.2 2.4.8-1.4 2.2-2.4 4.2-2.4 3.4 0 6.3 3.1 4.8 7-2 5-9 9.5-9 9.5z"/>
+          </svg>
+        </span>
+        <span>MemoCare</span>
+      </a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="../">Home</a>
+        <a href="./" aria-current="page">Privacy Policy</a>
+        <a href="../delete-account/">Data Deletion</a>
+        <a href="../terms/">Terms</a>
+      </nav>
+    </div>
+  </header>
+
+  <section class="doc-hero">
+    <div class="container-narrow">
+      <div class="pill">Privacy &amp; Data Protection</div>
+      <h1>MemoCare Privacy Policy</h1>
+      <div class="doc-meta">
+        <span><strong>App:</strong> MemoCare (<code>io.github.moyeenhaider3.memocare</code>)</span>
+        <span><strong>Developer / Publisher:</strong> Moyeen Haider</span>
+        <span><strong>Effective Date:</strong> April 2026</span>
+      </div>
+    </div>
+  </section>
+
+  <main class="doc-body">
+    <div class="container-narrow">
+      <article class="doc-card">
+        <div class="callout callout-sage" style="margin-top:0;">
+          <p><strong>Our Plain-English Privacy Promise:</strong> MemoCare is <strong>100% ad-free</strong> and <strong>never sells, rents, or shares your personal or health-related routine data with advertisers or data brokers</strong>. Family sharing only begins after the patient explicitly reviews and taps <em>Approve</em>, and can be revoked anytime in one tap.</p>
+        </div>
+
+        <h2>1. Scope of This Policy</h2>
+        <p>
+          This Privacy Policy explains how <strong>Moyeen Haider</strong> (&ldquo;we,&rdquo; &ldquo;our,&rdquo; or &ldquo;us&rdquo;) collects, uses, stores, and protects information when you use the <strong>MemoCare</strong> Android application (package name <code>io.github.moyeenhaider3.memocare</code>) and its companion web pages at <code>https://moyeenhaider3.github.io/memocare/</code>.
+        </p>
+
+        <h2>2. Information We Collect and Why</h2>
+        <p>We collect only the minimum data needed to deliver reliable daily reminders and consent-based Family Care Circle synchronization:</p>
+        <div class="data-table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Data Category</th>
+                <th>Examples</th>
+                <th>How &amp; Why It Is Used</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Account &amp; Profile Information</strong></td>
+                <td>Google Sign-In account identifier (UID), display name, email address, and chosen role (Patient or Caregiver).</td>
+                <td>Authenticates your account via Firebase Authentication (Google Sign-In) and separates Patient and Caregiver accounts cleanly in Care Circles.</td>
+              </tr>
+              <tr>
+                <td><strong>Reminders, Routines &amp; Care Logs</strong></td>
+                <td>Reminder titles, optional notes, schedules, meal anchors, Done / Skipped / Missed status, optional skip reasons, and Gentle Family Notes you choose to enter.</td>
+                <td>Stored locally on your Android device so alarms work offline, and synced via Google Cloud Firestore only to your account and any Care Circle members you explicitly approve.</td>
+              </tr>
+              <tr>
+                <td><strong>Sync Heartbeat &amp; Push Notification Tokens</strong></td>
+                <td>Firebase Cloud Messaging (FCM) device token, last-synced timestamp, and Care Circle invite codes (valid 72 hours).</td>
+                <td>Delivers missed/skipped reminder notifications, 6-hour offline-phone alerts to approved caregivers, and Care Circle approval requests.</td>
+              </tr>
+              <tr>
+                <td><strong>Privacy-Safe App Diagnostics &amp; Events</strong></td>
+                <td>Strictly non-health operational events via Firebase Analytics (such as onboarding step completed, role selected, 5-second test alert run, or subscription event type).</td>
+                <td>Helps measure alarm setup reliability and improve usability. <strong>Medication names, dosages, personal notes, skip reasons, and health details are strictly excluded and never sent to analytics.</strong></td>
+              </tr>
+              <tr>
+                <td><strong>Subscription &amp; Purchase Status</strong></td>
+                <td>Active/inactive entitlement state for <em>MemoCare Gold</em> via Google Play Billing.</td>
+                <td>Unlocks caregiver cloud alert features after the 30-day free trial. All payment processing is handled solely by Google Play—MemoCare never sees or stores payment card numbers or billing addresses.</td>
+              </tr>
+              <tr>
+                <td><strong>Play Install Referrer</strong></td>
+                <td>Optional 6-character Care Circle invite code passed from a family invite link.</td>
+                <td>Pre-fills your family's invite code automatically after installing MemoCare from Google Play so older adults do not have to type it manually.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2>3. Information MemoCare Does NOT Collect</h2>
+        <ul>
+          <li><strong>No Advertising Data:</strong> MemoCare includes no ad SDKs and does not track you across apps or websites for targeted advertising.</li>
+          <li><strong>No Camera, Photos, or Microphone Recordings:</strong> MemoCare does not request camera, photo gallery, or microphone permissions. Voice read-aloud uses Android's built-in on-device Text-to-Speech.</li>
+          <li><strong>No Location or Contacts Access:</strong> MemoCare does not collect GPS location or read your phone's address book.</li>
+          <li><strong>No Sale of Personal Data:</strong> We never sell or broker user or family data to any third party.</li>
+        </ul>
+
+        <h2>4. Consent-First Family Sharing &amp; Instant Revocation</h2>
+        <p>
+          MemoCare's Family Care Circle is designed around dignity and explicit consent:
+        </p>
+        <ul>
+          <li><strong>Explicit Patient Approval:</strong> Before any caregiver can view a loved one's daily schedule, adherence log, or send remote updates, the patient is shown a plain-English disclosure of what is shared and must actively tap <strong>Approve</strong>.</li>
+          <li><strong>Expiring Invites:</strong> Invite links and 6-character codes expire automatically after 72 hours, and caregiver-first setup drafts are single-use.</li>
+          <li><strong>Instant Revocation:</strong> A patient can remove any caregiver at any time in <em>Settings &rarr; Care Circle &amp; Family Sync</em>, immediately revoking that caregiver's access to future updates and circle data.</li>
+        </ul>
+
+        <h2>5. Android Permissions Explained</h2>
+        <p>MemoCare requests only the minimum Android permissions needed to make reminders ring reliably:</p>
+        <div class="data-table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Permission</th>
+                <th>Purpose</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>POST_NOTIFICATIONS</code></td>
+                <td>Displays daily reminder notifications and approved Care Circle alerts.</td>
+              </tr>
+              <tr>
+                <td><code>SCHEDULE_EXACT_ALARM</code></td>
+                <td>Ensures time-sensitive medication and routine alarms ring on time rather than being delayed by OS batching.</td>
+              </tr>
+              <tr>
+                <td><code>USE_FULL_SCREEN_INTENT</code></td>
+                <td>Displays the high-contrast spoken alert screen when the phone is locked.</td>
+              </tr>
+              <tr>
+                <td><code>RECEIVE_BOOT_COMPLETED</code> &amp; <code>WAKE_LOCK</code></td>
+                <td>Restores scheduled local alarms automatically after a phone restart or timezone change and wakes the device briefly to ring alarms.</td>
+              </tr>
+              <tr>
+                <td><code>INTERNET</code> &amp; <code>ACCESS_NETWORK_STATE</code></td>
+                <td>Syncs Care Circle updates, 2-hour sync heartbeats, family notes, and Google Play subscription status when online.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2>6. Third-Party Service Providers</h2>
+        <p>
+          MemoCare relies on trusted Google infrastructure to provide authentication, real-time Care Circle sync, notifications, and subscriptions:
+        </p>
+        <ul>
+          <li><strong>Google Firebase (Authentication, Cloud Firestore, Cloud Messaging, Analytics)</strong> — governed by the <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google Privacy Policy</a> and <a href="https://firebase.google.com/support/privacy" target="_blank" rel="noopener noreferrer">Firebase Privacy and Security Documentation</a>.</li>
+          <li><strong>Google Play Services &amp; Google Play Billing</strong> — manages app distribution, Install Referrer, and subscription payments under <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google's Privacy Policy</a>.</li>
+        </ul>
+        <p>
+          Doctor Visit PDF reports exported from MemoCare are generated <strong>locally on your device</strong> and shared only when and with whom you explicitly choose using Android's share sheet.
+        </p>
+
+        <h2>7. Data Security &amp; Retention</h2>
+        <ul>
+          <li><strong>Encryption:</strong> All data synced between MemoCare and Firebase is encrypted in transit using HTTPS/TLS and encrypted at rest on Google Cloud infrastructure.</li>
+          <li><strong>Access Controls:</strong> Cloud Firestore Security Rules restrict access strictly to the signed-in account owner and explicitly approved Care Circle members.</li>
+          <li><strong>Retention:</strong> Local data remains on your device until you clear app storage or uninstall MemoCare. Cloud Care Circle data is retained while your account is active so your schedule and adherence history remain available across sessions, and is deleted upon your request.</li>
+        </ul>
+
+        <h2>8. Your Privacy Rights &amp; Account Deletion</h2>
+        <p>
+          You have the right to access, update, export (via on-device Care Log &amp; Doctor PDF export), or delete your data at any time. To remove a caregiver, clear local data, or request permanent deletion of your MemoCare cloud account and Firestore records, please follow our step-by-step guide on the <a href="../delete-account/">Account &amp; Data Deletion page</a>.
+        </p>
+
+        <h2>9. Children's Privacy</h2>
+        <p>
+          MemoCare is designed for adults, older adults, and adult family caregivers. It is not directed to children under the age of 13 (or the applicable age of digital consent in your jurisdiction), and we do not knowingly collect personal information from children. If you believe a child has provided personal data to MemoCare, please contact us so we can promptly delete it.
+        </p>
+
+        <h2>10. Medical Disclaimer</h2>
+        <p>
+          MemoCare is a personal routine organization and family communication tool—not a medical device, healthcare provider, or emergency alert service. It does not provide medical advice, diagnosis, or treatment, and contains zero preset drug dosages. Always verify schedules against your physician's prescription.
+        </p>
+
+        <h2>11. Changes to This Privacy Policy</h2>
+        <p>
+          We may update this Privacy Policy from time to time to reflect new features or legal requirements. Any updates will be posted on this page with an updated Effective Date.
+        </p>
+
+        <h2>12. Contact Us</h2>
+        <p>
+          If you have any questions about this Privacy Policy, your data, or privacy requests for MemoCare, please contact the developer:
+        </p>
+        <ul>
+          <li><strong>Developer / Publisher:</strong> Moyeen Haider</li>
+          <li><strong>Support &amp; Privacy Requests:</strong> <a href="https://github.com/moyeenhaider3" target="_blank" rel="noopener noreferrer">https://github.com/moyeenhaider3</a></li>
+          <li><strong>Account &amp; Data Deletion:</strong> <a href="../delete-account/">https://moyeenhaider3.github.io/memocare/delete-account/</a></li>
+        </ul>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <div class="footer-brand">MemoCare</div>
+          <p class="footer-desc">Published by Moyeen Haider &bull; Package: io.github.moyeenhaider3.memocare</p>
+        </div>
+        <div class="footer-links">
+          <a href="../">Landing Page</a>
+          <a href="./">Privacy Policy</a>
+          <a href="../delete-account/">Account &amp; Data Deletion</a>
+          <a href="../terms/">Terms of Service</a>
+          <a href="https://github.com/moyeenhaider3" target="_blank" rel="noopener noreferrer">GitHub Support</a>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>&copy; 2026 Moyeen Haider &bull; MemoCare</span>
+        <span>Zero ads &bull; Consent-first family care</span>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

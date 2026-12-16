@@ -5,10 +5,12 @@
 **Calm daily medication & routine companion — built for older adults and connected with family caregivers in real time.**
 
 [![Platform](https://img.shields.io/badge/Platform-Android%207.0%2B-155E63?style=flat-square&logo=android&logoColor=white)](https://developer.android.com)
-[![Version](https://img.shields.io/badge/Version-2.0.8-357A54?style=flat-square)](#)
+[![Version](https://img.shields.io/badge/Version-2.0.9-357A54?style=flat-square)](#)
 [![Experience](https://img.shields.io/badge/Experience-100%25%20Ad--Free-2E6F73?style=flat-square)](#)
 [![Accessibility](https://img.shields.io/badge/Accessibility-Large%20Text%20%26%20Voice-B86B2B?style=flat-square)](#accessibility--comfort)
 [![Care Circle](https://img.shields.io/badge/Family%20Sync-Consent--First%20Care%20Circle-155E63?style=flat-square)](#1-caregiver-first-family-setup-recommended)
+
+[Website](https://moyeenhaider3.github.io/memocare/) • [Privacy Policy](https://moyeenhaider3.github.io/memocare/privacy/) • [Account & Data Deletion](https://moyeenhaider3.github.io/memocare/delete-account/) • [Terms of Service](https://moyeenhaider3.github.io/memocare/terms/)
 
 </div>
 
@@ -263,6 +265,8 @@ Unlocks ongoing cloud alerts and active remote management for caregivers after t
 - **Instant Revocation:** Removing a caregiver in **Settings → Care Circle & Family Sync** immediately revokes their read and write access across the circle, live status, reminders, logs, alerts, and notes.
 - **Privacy-Safe Analytics (Zero Health Data):** Basic onboarding and reliability metrics (such as role chosen, test alert completed, pairing completed, and retention) use a strict non-PHI allowlist. **Medicine names, dosages, notes, skip reasons, and personal health details are never sent to analytics.**
 - **Zero Ads & No Data Selling:** MemoCare contains no advertising SDKs and never sells health or family data.
+- **Google Play Billing v9 & Legal Disclosures:** MemoCare Gold uses **Google Play Billing Library `9.2.1`** with automatic service reconnection and links directly to the public [Privacy Policy](https://moyeenhaider3.github.io/memocare/privacy/) and [Terms of Service](https://moyeenhaider3.github.io/memocare/terms/) from the subscription paywall.
+- **Public Website & Compliance Hosting (`docs/`):** Ready-to-deploy GitHub Pages landing page, Privacy Policy, Account & Data Deletion page, Terms of Service, and Android App Links verification files live in [`docs/`](docs/README.md).
 
 ### Google Play–Compliant Android Permissions
 
