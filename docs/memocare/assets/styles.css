@@ -117,15 +117,15 @@ a:hover {
   flex-wrap: wrap;
 }
 
-.nav-links a {
+.nav-links a:not(.btn) {
   text-decoration: none;
   color: var(--muted);
   font-weight: 600;
   font-size: 0.95rem;
 }
 
-.nav-links a:hover,
-.nav-links a[aria-current="page"] {
+.nav-links a:not(.btn):hover,
+.nav-links a:not(.btn)[aria-current="page"] {
   color: var(--primary);
 }
 
